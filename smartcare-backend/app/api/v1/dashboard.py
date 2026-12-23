@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy.orm import Session
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from jose import jwt, JWTError
 
 # FIX: Use absolute imports starting from the app package root
@@ -24,7 +24,7 @@ def get_patient_dashboard(user_id: str = Depends(get_current_user_id), db: Sessi
     # 2. Upcoming Appointments (Real Data)
     upcoming_rows = (
         db.query(Appointment)
-        .filter(Appointment.patient_id == user_id, Appointment.appointment_time >= datetime.now())
+        .filter(Appointment.patient_id == user_id, Appointment.status.in_(("pending", "booked", "confirmed")), Appointment.appointment_time >= datetime.now(timezone.utc))
         .order_by(Appointment.appointment_time.asc())
         .limit(5)
         .all()
@@ -36,13 +36,13 @@ def get_patient_dashboard(user_id: str = Depends(get_current_user_id), db: Sessi
             "id": str(r.id),
             "appointment_time": r.appointment_time.isoformat() if r.appointment_time else None,
             "doctor_id": str(r.doctor_id) if r.doctor_id else None,
-            "status": str(r.status),
+            "status": r.status.value,
         })
 
     # 3. Recent Medical Records (Real Data)
     rec_rows = (
         db.query(MedicalRecord)
-        .filter(MedicalRecord.patient_id == user_id)
+        .filter(MedicalRecord.user_id == user_id)
         .order_by(MedicalRecord.created_at.desc())
         .limit(3)
         .all()
@@ -52,8 +52,7 @@ def get_patient_dashboard(user_id: str = Depends(get_current_user_id), db: Sessi
     for r in rec_rows:
         records.append({
             "id": str(r.id),
-            "title": r.title,
-            "summary": r.diagnosis if hasattr(r, 'diagnosis') else getattr(r, 'summary', None),
+            "title": "Visit record",
             "created_at": r.created_at.isoformat() if r.created_at else None,
         })
 

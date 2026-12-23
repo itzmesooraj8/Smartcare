@@ -7,6 +7,8 @@ from app.database import Base
 
 
 class AppointmentStatus(str, enum.Enum):
+    pending = "pending"
+    confirmed = "confirmed"
     booked = "booked"
     cancelled = "cancelled"
     completed = "completed"
@@ -16,12 +18,12 @@ class AppointmentStatus(str, enum.Enum):
 class Appointment(Base):
     __tablename__ = "appointments"
 
-    # Enforce unique constraint on (doctor_id, appointment_time) to prevent double-booking.
-    __table_args__ = (
-        sa.UniqueConstraint('doctor_id', 'appointment_time', name='_doctor_time_uc'),
+    __table_args__ = tuple(
+        sa.Index(f"appointments_{role}_slot", f"{role}_id", "appointment_time", unique=True,
+                 postgresql_where=sa.text("status IN ('pending','booked','confirmed')"),
+                 sqlite_where=sa.text("status IN ('pending','booked','confirmed')"))
+        for role in ("patient", "doctor")
     )
-    # Allow redefinition during hot reloads
-    __table_args__ = ({'extend_existing': True},) if not isinstance(__table_args__, dict) else {'extend_existing': True}
 
     id = sa.Column(sa.String, primary_key=True, default=lambda: str(uuid.uuid4()))
     # Note: We use string user IDs in your setup

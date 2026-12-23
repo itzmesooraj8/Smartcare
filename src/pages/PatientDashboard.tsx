@@ -63,6 +63,7 @@ export default function PatientDashboard() {
   const records = data?.recent_records ?? [];
 
   if (loading) return <DashboardSkeleton />;
+  if (!data) return <main className="p-10" role="alert">Overview unavailable. <Link to="/appointments">Open appointments</Link></main>;
 
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-black text-foreground selection:bg-indigo-500/30">
@@ -80,7 +81,7 @@ export default function PatientDashboard() {
                 animate={{ opacity: 1, x: 0 }}
                 className="text-4xl font-bold tracking-tight text-slate-900 dark:text-white"
               >
-                Good morning, <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-500 to-violet-500">{user?.name?.split(' ')[0] || 'Patient'}</span>
+                Good morning, <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-500 to-violet-500">{user?.full_name?.split(' ')[0] || 'Patient'}</span>
               </motion.h1>
               <motion.p
                 initial={{ opacity: 0 }}
@@ -108,28 +109,6 @@ export default function PatientDashboard() {
           {/* Bento Grid Layout */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
 
-            {/* 1. Vital Stats (Top Row) - Spans full width on mobile, 8 cols on desktop */}
-            <div className="col-span-12 md:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <StatPill icon={Heart} label="Heart Rate" value="72 bpm" color="bg-rose-500" delay={0.1} />
-              <StatPill icon={Droplets} label="Blood Pressure" value="120/80" color="bg-cyan-500" delay={0.15} />
-              <StatPill icon={Thermometer} label="Temperature" value="98.6°F" color="bg-orange-500" delay={0.2} />
-              <StatPill icon={Activity} label="Status" value="Healthy" color="bg-emerald-500" delay={0.25} />
-            </div>
-
-            {/* 2. Weather / Date Widget (Right Top) */}
-            <BentoCard className="col-span-12 md:col-span-4 min-h-[120px] bg-gradient-to-br from-indigo-500 to-violet-600 text-white border-none p-6 flex flex-col justify-between" delay={0.3}>
-              <div className="flex justify-between items-start">
-                <div>
-                  <div className="text-indigo-100 text-sm font-medium">{new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-                  <div className="text-3xl font-bold mt-1">{new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>
-                </div>
-                <Wind className="w-8 h-8 text-indigo-200 opacity-80" />
-              </div>
-              <div className="text-sm text-indigo-100 mt-4 flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-emerald-400"></div> All systems normal
-              </div>
-            </BentoCard>
-
             {/* 3. Upcoming Appointments (Large Block) */}
             <BentoCard className="col-span-12 md:col-span-8 p-0" delay={0.4}>
               <div className="p-6 border-b border-slate-100 dark:border-white/5 flex items-center justify-between">
@@ -147,7 +126,7 @@ export default function PatientDashboard() {
                       </div>
                       <div className="ml-4 flex-1">
                         <div className="font-semibold text-foreground">Dr. {appt.doctor_id}</div>
-                        <div className="text-sm text-muted-foreground">{new Date(appt.appointment_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • General Checkup</div>
+                        <div className="text-sm text-muted-foreground">{new Date(appt.appointment_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - Consultation</div>
                       </div>
                       <Badge variant={appt.status === 'confirmed' ? 'default' : 'secondary'} className="capitalize">
                         {appt.status}
@@ -178,13 +157,13 @@ export default function PatientDashboard() {
                   </div>
                   <div>
                     <h3 className="font-bold text-lg">Telemedicine</h3>
-                    <p className="text-emerald-100 text-xs">Available 24/7</p>
+                    <p className="text-emerald-100 text-xs">Confirmed appointments</p>
                   </div>
                 </div>
-                <p className="text-sm text-emerald-50 mb-4 opacity-90">Start a secure video consultation with a doctor instantly.</p>
-                <Link to="/patient/video-call">
+                <p className="text-sm text-emerald-50 mb-4 opacity-90">Open your appointment to check your devices and join the visit.</p>
+                <Link to="/appointments">
                   <Button className="w-full bg-white text-emerald-700 hover:bg-emerald-50 border-none font-bold">
-                    Join Room
+                    View visits
                   </Button>
                 </Link>
               </BentoCard>
@@ -197,8 +176,8 @@ export default function PatientDashboard() {
                   </h3>
                 </div>
                 <div className="p-5 flex flex-col items-center text-center">
-                  <p className="text-sm text-slate-500 mb-4">No new messages from your care team.</p>
-                  <Link to="/messages" className="w-full">
+                  <p className="text-sm text-slate-500 mb-4">Open your conversations with the care team.</p>
+                  <Link to="/patient/messages" className="w-full">
                     <Button variant="outline" className="w-full">Open Chat</Button>
                   </Link>
                 </div>
@@ -211,11 +190,11 @@ export default function PatientDashboard() {
                 <h3 className="font-semibold text-lg flex items-center gap-2">
                   <FileText className="w-5 h-5 text-blue-500" /> Recent Medical Records
                 </h3>
-                <Link to="/medical-records" className="text-sm text-blue-500 font-medium hover:underline">Secure Vault</Link>
+                <Link to="/patient/medical-records" className="text-sm text-blue-500 font-medium hover:underline">Secure Vault</Link>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-6">
                 {records.map((rec: any, i: number) => (
-                  <Link key={i} to={`/medical-records`} className="bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-100 dark:border-white/5 hover:border-indigo-500/30 transition-all group">
+                  <Link key={i} to={`/patient/medical-records`} className="bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-100 dark:border-white/5 hover:border-indigo-500/30 transition-all group">
                     <div className="flex items-start justify-between mb-2">
                       <div className="p-2 bg-blue-100 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-lg">
                         <FileText className="w-4 h-4" />

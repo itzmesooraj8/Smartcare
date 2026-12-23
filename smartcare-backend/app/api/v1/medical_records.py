@@ -56,7 +56,7 @@ def create_medical_record(
         .filter(
             Appointment.doctor_id == str(current_user.id),
             Appointment.patient_id == payload.patient_id,
-            Appointment.status.in_(["booked", "completed"]),
+            Appointment.status.in_(["confirmed", "completed"]),
         )
         .first()
     )
@@ -115,7 +115,13 @@ def list_medical_records(
     query = db.query(MedicalRecord).order_by(MedicalRecord.created_at.desc())
     if current_user.role == "patient":
         query = query.filter(MedicalRecord.user_id == str(current_user.id))
-    elif current_user.role not in ("doctor", "admin"):
+    elif current_user.role == "doctor":
+        eligible = db.query(Appointment.patient_id).filter(
+            Appointment.doctor_id == current_user.id,
+            Appointment.status.in_(["confirmed", "completed"]),
+        )
+        query = query.filter(MedicalRecord.user_id.in_(eligible))
+    else:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
     rows = query.all()

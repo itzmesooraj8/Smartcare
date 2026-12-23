@@ -1,68 +1,49 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import Header from '@/components/layout/Header';
-import Footer from '@/components/layout/Footer';
-import Sidebar from '@/components/layout/Sidebar';
-import { useAuth } from '@/contexts/AuthContext';
-import { Calendar, Users, Clock, FileText } from 'lucide-react';
+﻿import { Link } from 'react-router-dom'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import Header from '@/components/layout/Header'
+import Sidebar from '@/components/layout/Sidebar'
+import { useAuth } from '@/contexts/AuthContext'
+import api from '@/lib/api'
 
-const DoctorDashboard = () => {
-  const { user } = useAuth();
-  const navigate = useNavigate();
+const days = ['mon','tue','wed','thu','fri','sat','sun']
+type Hours = Record<string,[string,string]>
 
-  const stats = [
-    { title: "Today's Appointments", value: '8', icon: Calendar, color: 'text-primary', to: '/appointments' },
-    { title: 'Total Patients', value: '156', icon: Users, color: 'text-secondary', to: '/patients' },
-    { title: 'Messages', value: 'Inbox', icon: FileText, color: 'text-success', to: '/messages' },
-    { title: 'Teleconsultation', value: 'Join', icon: Clock, color: 'text-warning', to: '/teleconsultation' }
-  ];
-
-  const handleNavigate = (path?: string) => {
-    if (!path) return;
-    navigate(path);
-  };
-
-  return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      
-      <div className="flex">
-        <Sidebar />
-        
-        <main className="flex-1 p-8">
-          <div className="max-w-6xl mx-auto">
-            <div className="mb-8">
-              <h1 className="text-3xl font-bold text-foreground mb-2">
-                Good morning, {user?.name}!
-              </h1>
-              <p className="text-muted-foreground">
-                Here's your schedule and patient overview for today.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {stats.map((stat, index) => (
-                <Card key={index} className="shadow-card cursor-pointer transform transition-transform duration-150 hover:scale-105" onClick={() => handleNavigate(stat.to)}>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">{stat.title}</p>
-                        <p className="text-2xl font-bold text-foreground">{stat.value}</p>
-                      </div>
-                      <stat.icon className={`h-8 w-8 ${stat.color}`} />
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </div>
-        </main>
-      </div>
-      
-      <Footer />
+export default function DoctorDashboard() {
+  const {user} = useAuth()
+  const hours = useQuery({queryKey:['hours',user?.id],gcTime:0,refetchOnWindowFocus:false,
+    queryFn:async()=> (await api.get<Hours>('/doctors/hours')).data})
+  const save = useMutation({mutationFn:async(form:FormData)=>{
+    const availability:Hours = {}
+    for(const day of days) {
+      const start = String(form.get(day+'Start')||'')
+      const end = String(form.get(day+'End')||'')
+      if(!start&&!end) continue
+      if(!start||!end||start>=end) throw new Error('Invalid hours')
+      availability[day]=[start,end]
+    }
+    await api.put('/doctors/profile',{availability})
+  }})
+  return <div className="min-h-screen bg-slate-50 text-slate-900">
+    <Header/><div className="flex"><Sidebar/>
+      <main className="mx-auto w-full max-w-4xl space-y-7 p-5 md:p-10">
+        <h1 className="text-3xl font-semibold">Doctor workspace</h1>
+        <nav className="flex flex-wrap gap-5 font-medium text-teal-800">
+          <Link to="/appointments">Manage visits →</Link><Link to="/patients">Patients</Link><Link to="/doctor/messages">Messages</Link>
+        </nav>
+        <form className="space-y-4 rounded-2xl border bg-white p-5" onChange={()=>save.reset()} onSubmit={e=>{e.preventDefault();save.mutate(new FormData(e.currentTarget))}}>
+          <h2 className="text-xl font-semibold">Weekly video hours (UTC)</h2>
+          <p>Visits last 30 minutes. Leave both times empty for days off. Existing visits stay scheduled.</p>
+          {hours.isLoading && <p>Loading hours…</p>}
+          {hours.isError && <p role="alert">Unable to load hours.</p>}
+          {hours.data && days.map(day=><div key={day} className="flex flex-wrap items-center gap-3">
+            <strong className="w-12 capitalize">{day}</strong>
+            {['Start','End'].map((field,i)=><input className="rounded-lg border p-2" key={field} type="time" step={1800} name={day+field} aria-label={day+' '+field} defaultValue={hours.data[day]?.[i]||''}/>)}
+          </div>)}
+          <button disabled={!hours.data||save.isPending} className="rounded-xl bg-teal-800 px-5 py-3 text-white">Save hours</button>
+          {save.isSuccess && <p role="status">Hours saved.</p>}
+          {save.isError && <p role="alert">Couldn’t save. Check that each day has a start and a later end.</p>}
+        </form>
+      </main>
     </div>
-  );
-};
-
-export default DoctorDashboard;
+  </div>
+}

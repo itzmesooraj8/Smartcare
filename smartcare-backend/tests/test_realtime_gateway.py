@@ -129,7 +129,11 @@ class RealtimeGatewayTests(unittest.TestCase):
             manager.connections["doctor-1"].discard(ws_doctor_a)
             manager.connections["patient-2"].discard(ws_patient_b)
 
-    def test_create_appointment_commit_before_broadcast_ordering(self):
+    @patch("app.api.v1.appointments.encrypt_data", return_value="encrypted")
+    @patch("app.api.v1.appointments.uuid4", return_value="appt-999")
+    @patch("app.api.v1.appointments.availability")
+    def test_create_appointment_commit_before_broadcast_ordering(self, available, _uuid, _encrypt):
+        from datetime import timezone
         import asyncio
         from datetime import datetime
         from app.api.v1.appointments import create_appointment, AppointmentCreate
@@ -137,36 +141,28 @@ class RealtimeGatewayTests(unittest.TestCase):
 
         payload = AppointmentCreate(
             doctor_id="doctor-1",
-            appointment_time=datetime(2026, 12, 1, 10, 0),
+            appointment_time=datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc),
             reason="Checkup",
             type="video"
         )
 
         # Case 1: Database failure causes rollback, NO broadcast is sent
         mock_db_fail = MagicMock()
-        mock_db_fail.execute.return_value.first.return_value = None  # No double booking
+        available.return_value = [payload.appointment_time]
         mock_db_fail.commit.side_effect = Exception("Simulated DB connection failure during commit")
 
         with patch("app.realtime.publish_appointment", new_callable=AsyncMock) as mock_publish:
             with self.assertRaises(HTTPException) as ctx:
-                asyncio.run(create_appointment(payload, user_id="patient-1", db=mock_db_fail))
+                asyncio.run(create_appointment(payload, current_user=MagicMock(id="patient-1", role="patient"), db=mock_db_fail))
             self.assertEqual(ctx.exception.status_code, 500)
             mock_db_fail.rollback.assert_called_once()
             mock_publish.assert_not_called()  # Guaranteed: zero realtime emission on rollback
 
         # Case 2: Database commit succeeds, canonical event is broadcast
         mock_db_success = MagicMock()
-        # First query (double booking check) -> None
-        # Second query (INSERT RETURNING) -> row
-        now = datetime(2026, 12, 1, 10, 0)
-        mock_res_select = MagicMock()
-        mock_res_select.first.return_value = None
-        mock_res_insert = MagicMock()
-        mock_res_insert.first.return_value = ("appt-999", "doctor-1", "patient-1", now, "booked", "Checkup", now)
-        mock_db_success.execute.side_effect = [mock_res_select, mock_res_insert]
 
         with patch("app.realtime.publish_appointment", new_callable=AsyncMock) as mock_publish:
-            result = asyncio.run(create_appointment(payload, user_id="patient-1", db=mock_db_success))
+            result = asyncio.run(create_appointment(payload, current_user=MagicMock(id="patient-1", role="patient"), db=mock_db_success))
             mock_db_success.commit.assert_called_once()
             self.assertEqual(result["id"], "appt-999")
             self.assertEqual(result["status"], "booked")

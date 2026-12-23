@@ -10,8 +10,8 @@ export const RecoveryCodes: React.FC<Props> = () => {
   const generate = async (): Promise<void> => {
     setError(null);
     try {
-      const res = (await apiFetch({ path: '/mfa/recovery/generate', method: 'POST' })) as { recovery_codes: string[] };
-      setCodes(res.recovery_codes);
+      const { data } = await apiFetch.post<{ recovery_codes: string[] }>('/mfa-recovery/generate');
+      setCodes(data.recovery_codes);
     } catch (e: any) {
       setError(e?.message || 'Failed to generate recovery codes');
     }

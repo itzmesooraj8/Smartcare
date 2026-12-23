@@ -51,6 +51,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx eslint src/pages/{HomePage,AppointmentPage,AppointmentBookingPage,VideoCallPage,WaitingRoom}.tsx
+
       - name: Run Frontend Build
         run: npm run build
 
