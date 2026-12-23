@@ -112,6 +112,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Replay migrations and test concurrent inserts and RLS
         run: |
+          export RLS_IDENTITY_KEY=$(openssl rand -hex 32)
+          echo "RLS_IDENTITY_KEY=$RLS_IDENTITY_KEY" >> "$GITHUB_ENV"
           python smartcare-backend/scripts/check_postgres.py | tee /tmp/checks
           grep -q '^PASS:' /tmp/checks
           db=$(grep '^sc_test_' /tmp/checks)
@@ -121,8 +123,9 @@ jobs:
           echo "LIVEKIT_API_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Test two Chromium sessions with synthetic audio and video
         run: |
+          python -m unittest discover -s smartcare-backend/tests -p test_milestone2_session_security.py
           python smartcare-backend/scripts/browser_fixture.py seed
-          docker run -d --network host -e "LIVEKIT_KEYS=sc-ci: $LIVEKIT_API_SECRET" -e 'LIVEKIT_CONFIG=rtc: {udp_port: 7882, tcp_port: 7881, use_external_ip: false}' livekit/livekit-server:v1.14.1 --bind 127.0.0.1 --node-ip 127.0.0.1
+          docker run -d --network host -e "LIVEKIT_KEYS=sc-ci: $LIVEKIT_API_SECRET" -e 'LIVEKIT_CONFIG={room: {auto_create: false}, rtc: {udp_port: 7882, tcp_port: 7881, use_external_ip: false}}' livekit/livekit-server:v1.14.1 --bind 127.0.0.1 --node-ip 127.0.0.1
           python -m uvicorn app.main:app --port 8000 &
           npm run dev -- --strictPort &
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5173/api/v1/health

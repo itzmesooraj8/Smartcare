@@ -76,6 +76,7 @@ test('verified clinician, booked visit, two participants and signed summary',asy
   await doctor.goto('/appointments')
   await visit.getByText('Complete',{exact:true}).first().click()
   await expect(visit.getByText('completed',{exact:true})).toBeVisible()
+  if(!process.env.SC_SKIP_MEDIA) await expect(page).toHaveURL(/appointments/)
   await visit.locator('summary').filter({hasText:'Clinical summary'}).first().click()
   await expect(doctor.locator('form textarea')).toHaveCount(5)
   for(const area of await doctor.locator('form textarea').all()) await area.fill('Synthetic summary')
