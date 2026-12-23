@@ -25,7 +25,7 @@ type SocketListener<T> = (value: T) => void;
 
 class SmartCareRealtime {
   private socket: WebSocket | null = null;
-  private listeners = new Map<string, Set<SocketListener<any>>>();
+  private listeners = new Map<string, Set<SocketListener<unknown>>>();
   private reconnectTimer: number | null = null;
   private stopped = false;
   private reconnectAttempt = 0;
@@ -88,7 +88,7 @@ class SmartCareRealtime {
     }, delay);
   }
 
-  private emit(type: string, value: any) {
+  private emit(type: string, value: unknown) {
     for (const listener of this.listeners.get(type) || []) listener(value);
   }
 
@@ -185,9 +185,9 @@ export function broadcastAppointmentUpdate(_appointment: RealtimeAppointment): P
 export function joinConsultationRoom(
   roomId: string,
   user: { id: string; name: string; role: 'patient' | 'doctor' },
-  onPresenceChange: (presenceUsers: any[]) => void
+  onPresenceChange: (presenceUsers: unknown[]) => void
 ) {
-  const unsubscribe = realtime.subscribe<any>('presence', (event) => {
+  const unsubscribe = realtime.subscribe<{room_id:string,data?:{users:unknown[]}}>('presence', (event) => {
     if (event.room_id === roomId) onPresenceChange(event.data?.users || []);
   });
   realtime.sendControl('join_presence');

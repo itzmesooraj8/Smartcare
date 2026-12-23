@@ -115,7 +115,7 @@ def transactional_session(user_id: Optional[str] = None) -> Generator[Session, N
     Lifecycle:
     1. Creates Session
     2. Begins explicit transaction
-    3. Executes SET LOCAL app.current_user_id = :uid (transaction-scoped)
+    3. Executes SELECT set_config('app.current_user_id', :uid, true) (transaction-scoped)
     4. Yields session to caller
     5. Commits transaction on success; rolls back on exception
     6. Closes session in finally block (ensures pool hygiene)
@@ -127,7 +127,7 @@ def transactional_session(user_id: Optional[str] = None) -> Generator[Session, N
             if db.bind and db.bind.dialect.name == "postgresql":
                 # SET LOCAL binds the user context strictly to the current transaction.
                 # Must fail closed if identity establishment fails.
-                db.execute(text("SET LOCAL app.current_user_id = :uid"), {"uid": str(user_id)})
+                db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user_id)})
         yield db
         db.commit()
     except Exception as exc:
@@ -156,7 +156,7 @@ def get_db(request: Request) -> Generator[Session, None, None]:
         if user_id:
             if db.bind and db.bind.dialect.name == "postgresql":
                 # Fail closed: NO try/except pass!
-                db.execute(text("SET LOCAL app.current_user_id = :uid"), {"uid": str(user_id)})
+                db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user_id)})
         yield db
         db.commit()
     except Exception as exc:

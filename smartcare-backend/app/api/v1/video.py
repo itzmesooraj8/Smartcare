@@ -1,4 +1,4 @@
-﻿import os
+import os
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Response
 from livekit import api
@@ -21,13 +21,13 @@ def get_livekit_token(appointment_id: str, response: Response,
     if start.tzinfo is None:
         start = start.replace(tzinfo=timezone.utc)
     now = datetime.now(timezone.utc)
-    end = start + timedelta(minutes=30)
+    end = start + timedelta(minutes=visit.duration_minutes)
     if visit.status != "confirmed" or not start - timedelta(minutes=10) <= now < end:
         raise HTTPException(409, "Join a confirmed visit from 10 minutes before its start until its end.")
     key, secret, url = [os.getenv("LIVEKIT_" + name, "").strip()
                         for name in ("API_KEY", "API_SECRET", "URL")]
-    if (not key or not secret or key == "devkey" or secret == "devsecret"
-            or not url.startswith("wss://") or "your-project" in url):
+    if (not key or not secret or key.lower() == "devkey" or secret.lower() == "devsecret" or len(secret) < 32
+            or not (url.startswith("wss://") or (os.getenv("ENVIRONMENT") == "test" and url == "ws://127.0.0.1:7880")) or "your-project" in url):
         raise HTTPException(503, "Video service unavailable")
     token = (api.AccessToken(key, secret)
              .with_identity(str(current_user.id))

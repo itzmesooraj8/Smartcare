@@ -47,9 +47,15 @@ class RegisterRequest(BaseModel):
     key_derivation_salt: str | None = None
 
 
+def lookup(db, email):
+    if db.bind.dialect.name == "postgresql":
+        return db.query(User).from_statement(text("SELECT * FROM public.login_account(:email)")).params(email=email).first()
+    return db.query(User).filter(User.email == email).first()
+
+
 @router.post("/register")
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.email == payload.email).first()
+    existing = lookup(db, payload.email)
     if existing:
         raise HTTPException(status_code=409, detail="Email already registered")
 
@@ -63,8 +69,9 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         is_active=(not is_doctor)
     )
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    db.flush()
+    if db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid":user.id})
 
     # Store wrapped master key in vault if provided
     if payload.encrypted_master_key:
@@ -77,9 +84,10 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
                 key_derivation_salt=payload.key_derivation_salt
             )
             db.add(ve)
-            db.commit()
+            db.flush()
         except Exception:
             db.rollback()
+            raise HTTPException(500, "Account setup failed")
 
     if is_doctor:
         return {"message": "pending_verification"}
@@ -110,7 +118,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 @router.post("/login")
 @limiter.limit("5/minute")
 def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email).first()
+    user = lookup(db, payload.email)
     if not user or not user.is_active or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
@@ -131,12 +139,12 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
         if getattr(request, "client", None):
             ip = getattr(request.client, "host", None)
         if db.bind and db.bind.dialect.name == "postgresql":
-            db.execute(text("SET LOCAL app.current_user_id = :uid"), {"uid": str(user.id)})
+            db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user.id)})
             db.execute(
                 text("SELECT public.log_user_audit_event(:action, :res, :target, :ip)"),
                 {"action": "LOGIN", "res": "auth", "target": str(user.id), "ip": ip}
             )
-            db.commit()
+            db.flush()
     except Exception as e:
         logger.error("AUDIT LOG FAILURE: %s", str(e))
 

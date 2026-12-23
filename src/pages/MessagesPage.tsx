@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
@@ -59,9 +59,9 @@ const MessagesPage = () => {
   const [messages, setMessages] = useState<MessageItem[]>(INITIAL_MESSAGES);
   const [showCompose, setShowCompose] = useState(false);
   const [composeText, setComposeText] = useState('');
-  const [replyTo, setReplyTo] = useState<any>(null);
+  const [replyTo, setReplyTo] = useState<MessageItem>(null);
   const [replyText, setReplyText] = useState('');
-  const [viewMessage, setViewMessage] = useState<any>(null);
+  const [viewMessage, setViewMessage] = useState<MessageItem>(null);
   const { user } = useAuth();
 
   useEffect(() => {

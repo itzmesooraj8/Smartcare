@@ -42,13 +42,13 @@ async function resizeAndCropToSquare(file: File, size = 256): Promise<string> {
 // --- AvatarUpload (inlined) ---
 // React hooks already imported above
 
-const AvatarUpload: React.FC<{ current?: string | null; uploadPath?: string; onUploaded?: (url: string) => void }> = ({ current, uploadPath = '/api/v1/users/me/avatar', onUploaded }) => {
+const AvatarUpload: React.FC<{ current?: string | null; uploadPath?: string; onUploaded?: (url: string) => void }> = ({ current, uploadPath = '/users/me/avatar', onUploaded }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dropRef = useRef<HTMLDivElement | null>(null);
   const auth = useAuth();
   const user = auth.user;
-  const fetchWithAuth = (auth as any).fetchWithAuth ?? (async (input: RequestInfo, init?: RequestInit) => fetch(input, init));
-  const updateUser = (auth as any).updateUser;
+  const fetchWithAuth = (async (input: RequestInfo, init?: RequestInit) => fetch(input, init));
+  const updateUser = auth.updateUser;
   const { toast } = useToast();
 
   const [preview, setPreview] = useState<string | null>(current || null);
@@ -77,13 +77,13 @@ const AvatarUpload: React.FC<{ current?: string | null; uploadPath?: string; onU
       e.preventDefault();
       setIsDragOver(false);
     };
-    el.addEventListener('drop', onDrop as any);
-    el.addEventListener('dragover', onDragOver as any);
-    el.addEventListener('dragleave', onDragLeave as any);
+    el.addEventListener('drop', onDrop);
+    el.addEventListener('dragover', onDragOver);
+    el.addEventListener('dragleave', onDragLeave);
     return () => {
-      el.removeEventListener('drop', onDrop as any);
-      el.removeEventListener('dragover', onDragOver as any);
-      el.removeEventListener('dragleave', onDragLeave as any);
+      el.removeEventListener('drop', onDrop);
+      el.removeEventListener('dragover', onDragOver);
+      el.removeEventListener('dragleave', onDragLeave);
     };
   }, []);
 
@@ -123,17 +123,17 @@ const AvatarUpload: React.FC<{ current?: string | null; uploadPath?: string; onU
       const url = json?.avatar || json?.url || json?.data?.avatar;
       const finalUrl = url || dataUrl;
 
-      try { updateUser({ avatar: finalUrl }); } catch {}
+      updateUser({ avatar: finalUrl });
 
       setProgress(100);
       setTimeout(() => setProgress(0), 700);
       setUploading(false);
       toast({ title: 'Avatar uploaded', description: 'Your profile picture was updated.' });
       onUploaded?.(finalUrl);
-    } catch (e: any) {
+    } catch (e) {
       setUploading(false);
       setProgress(0);
-      toast({ title: 'Upload failed', description: e?.message || 'Unable to upload avatar', variant: 'destructive' });
+      toast({ title: 'Upload failed', description: e instanceof Error ? e.message : 'Unable to upload avatar', variant: 'destructive' });
       setPreview(current ?? null);
     }
   };
@@ -203,8 +203,8 @@ const AvatarUpload: React.FC<{ current?: string | null; uploadPath?: string; onU
                   } else {
                     throw new Error('delete-failed');
                   }
-                } catch (e: any) {
-                  toast({ title: 'Remove failed', description: e?.message || 'Unable to remove avatar', variant: 'destructive' });
+                } catch (e) {
+                  toast({ title: 'Remove failed', description: e instanceof Error ? e.message : 'Unable to remove avatar', variant: 'destructive' });
                 }
               })();
             }}
@@ -265,13 +265,13 @@ const HolographicCard: React.FC<{ children: React.ReactNode; className?: string 
 
 // --- FloatingLabelInput (inlined) ---
 const FloatingLabelInput: React.FC<React.InputHTMLAttributes<HTMLInputElement> & { label: string; id: string }> = ({ label, id, className = '', ...props }) => {
-  const hasValue = !!(props as any).value || !!(props as any).defaultValue;
+  const hasValue = !!props.value || !!props.defaultValue;
   return (
     <div className={`relative text-sm ${className}`}>
       <motion.label htmlFor={id} layoutId={`label-${id}`} className={`absolute left-3 top-2 transition-all pointer-events-none ${hasValue ? 'text-xs -translate-y-3 text-muted-foreground' : 'text-sm text-muted-foreground'}`}>
         {label}
       </motion.label>
-      <input id={id} {...(props as any)} className="w-full px-3 pt-5 pb-2 bg-transparent border rounded-md focus:outline-none focus:ring-2 focus:ring-primary" />
+      <input id={id} {...props} className="w-full px-3 pt-5 pb-2 bg-transparent border rounded-md focus:outline-none focus:ring-2 focus:ring-primary" />
     </div>
   );
 };
@@ -312,9 +312,9 @@ const SaveButton: React.FC<{ saving: boolean; success?: boolean; onClick?: () =>
 };
 
 // --- HealthCardFlip (inlined, with save support) ---
-const HealthCardFlip: React.FC<{ title: string; value: React.ReactNode; edit?: React.ReactNode; onSave?: (v: any) => Promise<void> }> = ({ title, value, edit, onSave }) => {
+const HealthCardFlip: React.FC<{ title: string; value: React.ReactNode; edit?: React.ReactNode; onSave?: (v: React.ReactNode) => Promise<void> }> = ({ title, value, edit, onSave }) => {
   const [flipped, setFlipped] = useState(false);
-  const [localValue, setLocalValue] = useState<any>(value);
+  const [localValue, setLocalValue] = useState(value);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => setLocalValue(value), [value]);
@@ -375,8 +375,8 @@ type FormValues = z.infer<typeof schema>;
 const ProfilePage: React.FC = () => {
   const auth = useAuth();
   const user = auth.user;
-  const fetchWithAuth = (auth as any).fetchWithAuth ?? (async (input: RequestInfo, init?: RequestInit) => fetch(input, init));
-  const updateUser = (auth as any).updateUser;
+  const fetchWithAuth = (async (input: RequestInfo, init?: RequestInit) => fetch(input, init));
+  const updateUser = auth.updateUser;
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -386,12 +386,12 @@ const ProfilePage: React.FC = () => {
   const defaultValues: FormValues = useMemo(
     () => ({
       name: user?.name || '',
-      phone: (user as any)?.phone || '',
-      dateOfBirth: (user as any)?.dateOfBirth || '',
-      address: (user as any)?.address || '',
-      emergencyName: (user as any)?.emergency?.name || '',
-      emergencyPhone: (user as any)?.emergency?.phone || '',
-      emergencyRelation: (user as any)?.emergency?.relation || '',
+      phone: user?.phone || '',
+      dateOfBirth: user?.dateOfBirth || '',
+      address: user?.address || '',
+      emergencyName: user?.emergency?.name || '',
+      emergencyPhone: user?.emergency?.phone || '',
+      emergencyRelation: user?.emergency?.relation || '',
     }),
     [user]
   );
@@ -429,7 +429,7 @@ const ProfilePage: React.FC = () => {
         },
       };
 
-      const res = await fetchWithAuth(`${API_URL}/api/v1/users/me`, {
+      const res = await fetchWithAuth(`${API_URL}/users/me`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -448,17 +448,17 @@ const ProfilePage: React.FC = () => {
       setTimeout(() => setSuccessPulse(false), 900);
       setEditing(false);
       setUnsaved(false);
-    } catch (e: any) {
-      toast({ title: 'Save failed', description: e?.message || 'Unable to save profile', variant: 'destructive' });
+    } catch (e) {
+      toast({ title: 'Save failed', description: e instanceof Error ? e.message : 'Unable to save profile', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
   };
 
   // Save handlers for small health cards
-  const saveBloodType = async (val: any) => {
+  const saveBloodType = async (val: React.ReactNode) => {
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/v1/users/me`, {
+      const res = await fetchWithAuth(`${API_URL}/users/me`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ bloodType: val }),
@@ -469,15 +469,15 @@ const ProfilePage: React.FC = () => {
       toast({ title: 'Saved', description: 'Blood type updated.' });
       setSuccessPulse(true);
       setTimeout(() => setSuccessPulse(false), 800);
-    } catch (e: any) {
+    } catch (e) {
       toast({ title: 'Sync failed', description: 'Tap to retry.', variant: 'destructive' });
       throw e;
     }
   };
 
-  const saveEmergencyContact = async (val: any) => {
+  const saveEmergencyContact = async (val: React.ReactNode) => {
     try {
-      const res = await fetchWithAuth(`${API_URL}/api/v1/users/me`, {
+      const res = await fetchWithAuth(`${API_URL}/users/me`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ emergency: val }),
@@ -488,7 +488,7 @@ const ProfilePage: React.FC = () => {
       toast({ title: 'Saved', description: 'Emergency contact updated.' });
       setSuccessPulse(true);
       setTimeout(() => setSuccessPulse(false), 800);
-    } catch (e: any) {
+    } catch (e) {
       toast({ title: 'Sync failed', description: 'Tap to retry.', variant: 'destructive' });
       throw e;
     }
@@ -579,8 +579,8 @@ const ProfilePage: React.FC = () => {
                     </Card>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <HealthCardFlip title="Blood Type" value={(user as any)?.bloodType || 'Unknown'} edit={<input className="input" defaultValue={(user as any)?.bloodType || ''} onChange={() => {}} />} onSave={saveBloodType} />
-                      <HealthCardFlip title="Emergency Contact" value={(user as any)?.emergency?.name || 'Not set'} edit={<div className="space-y-2"><input className="input" defaultValue={(user as any)?.emergency?.name || ''} onChange={() => {}} placeholder="Name" /><input className="input" defaultValue={(user as any)?.emergency?.phone || ''} onChange={() => {}} placeholder="Phone" /></div>} onSave={saveEmergencyContact} />
+                      <HealthCardFlip title="Blood Type" value={user?.bloodType || 'Unknown'} edit={<input className="input" defaultValue={user?.bloodType || ''} onChange={() => {}} />} onSave={saveBloodType} />
+                      <HealthCardFlip title="Emergency Contact" value={user?.emergency?.name || 'Not set'} edit={<div className="space-y-2"><input className="input" defaultValue={user?.emergency?.name || ''} onChange={() => {}} placeholder="Name" /><input className="input" defaultValue={user?.emergency?.phone || ''} onChange={() => {}} placeholder="Phone" /></div>} onSave={saveEmergencyContact} />
                     </div>
 
                     <div className="flex justify-end gap-3">

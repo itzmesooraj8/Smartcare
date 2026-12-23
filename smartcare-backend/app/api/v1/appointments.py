@@ -61,8 +61,17 @@ class AppointmentCreate(BaseModel):
 def availability(doctor_id: str, day: date, current_user=Depends(get_current_user), db=Depends(get_db)):
     if current_user.role != "patient":
         raise HTTPException(403, "Patient account required")
+    if db.bind.dialect.name == "postgresql":
+        doctor = db.execute(text("SELECT availability FROM public.doctor_directory WHERE user_id=:id"), {"id":doctor_id}).first()
+        if not doctor:
+            raise HTTPException(404, "Doctor unavailable")
+        from datetime import timedelta
+        windows = db.execute(text("SELECT * FROM public.busy_windows(:id,:day)"), {"id":doctor_id,"day":day}).scalars().all()
+        return [t for t in slots(doctor.availability, day, datetime.now(timezone.utc))
+                if not any(w.lower < t.replace(tzinfo=None) + timedelta(minutes=30)
+                           and w.upper > t.replace(tzinfo=None) for w in windows)]
     doctor = db.query(Doctor).join(User).filter(
-        Doctor.user_id == doctor_id, User.role == "doctor", User.is_active.is_(True)
+        Doctor.user_id == doctor_id, User.role == "doctor", User.verification == "verified", User.is_active.is_(True)
     ).first()
     if not doctor:
         raise HTTPException(404, "Doctor unavailable")
@@ -97,7 +106,7 @@ async def create_appointment(payload: AppointmentCreate, current_user=Depends(ge
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        if getattr(exc.orig, "sqlstate", None) == "23505" or getattr(exc.orig, "pgcode", None) == "23505" or "UNIQUE constraint failed" in str(exc.orig):
+        if getattr(exc.orig, "sqlstate", None) in ("23505","23P01") or getattr(exc.orig, "pgcode", None) in ("23505","23P01") or "UNIQUE constraint failed" in str(exc.orig):
             raise HTTPException(409, "Slot unavailable") from None
         raise HTTPException(500, "Booking failed") from None
 
@@ -186,11 +195,12 @@ async def update_appointment_status(
     if is_patient and payload.status not in {"cancelled"}:
         raise HTTPException(status_code=403, detail="Patients may only cancel their own appointments")
 
+    if payload.status == "completed" and appointment.appointment_time.replace(tzinfo=appointment.appointment_time.tzinfo or timezone.utc) > datetime.now(timezone.utc):
+        raise HTTPException(409, "Appointment has not started")
     if payload.status not in TRANSITIONS.get(appointment.status, set()):
         raise HTTPException(409, "Invalid status transition")
     appointment.status = payload.status
-    db.commit()
-    db.refresh(appointment)
+    db.flush()
 
     event = {
         "id": str(appointment.id),
@@ -201,13 +211,58 @@ async def update_appointment_status(
         "created_at": appointment.created_at.isoformat() if appointment.created_at else None,
     }
 
+    db.commit()
     lifecycle_event = payload.status if payload.status in {"confirmed", "cancelled", "completed"} else "updated"
 
     try:
         from app.realtime import publish_appointment
-        await publish_appointment(event, {str(appointment.patient_id), str(appointment.doctor_id)},
+        await publish_appointment(event, {event["patient_id"], event["doctor_id"]},
                                   event_type=lifecycle_event)
     except Exception:
         logger.warning("Appointment update broadcast failed")
 
     return event
+
+class Summary(BaseModel):
+    reason: str = Field(min_length=1, max_length=1500)
+    observations: str = Field(min_length=1, max_length=4000)
+    assessment: str = Field(min_length=1, max_length=4000)
+    plan: str = Field(min_length=1, max_length=4000)
+    follow_up: str = Field(min_length=1, max_length=1500)
+
+
+def finished_visit(db, visit_id, user):
+    visit = db.get(Appointment, visit_id)
+    if not visit or visit.status != "completed" or (user.role, user.id) not in (
+        ("doctor", visit.doctor_id), ("patient", visit.patient_id)
+    ):
+        raise HTTPException(404, "Completed visit unavailable")
+    return visit
+
+
+@router.post("/{appointment_id}/summary", status_code=201)
+def write_summary(appointment_id: str, payload: Summary, current_user=Depends(get_current_user), db=Depends(get_db)):
+    if current_user.role != "doctor":
+        raise HTTPException(403, "Only the treating doctor may sign a summary")
+    finished_visit(db, appointment_id, current_user)
+    try:
+        db.execute(text("""INSERT INTO consultation_notes (appointment_id,author_id,encrypted_body)
+            VALUES (:id,:author,:body)"""), {"id":appointment_id,"author":current_user.id,
+                                             "body":encrypt_data(payload.model_dump_json())})
+        db.execute(text("SELECT public.log_user_audit_event('SIGN','summary',:id,NULL)"), {"id":appointment_id})
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Summary already signed")
+    return {"signed":True}
+
+
+@router.get("/{appointment_id}/summary")
+def read_summary(appointment_id: str, current_user=Depends(get_current_user), db=Depends(get_db)):
+    finished_visit(db, appointment_id, current_user)
+    row = db.execute(text("SELECT * FROM consultation_notes WHERE appointment_id=:id"), {"id":appointment_id}).first()
+    if not row:
+        return None
+    db.execute(text("SELECT public.log_user_audit_event('READ','summary',:id,NULL)"), {"id":appointment_id})
+    return {"author":row.author_id, "created_at":row.created_at,
+            "fields":Summary.model_validate_json(decrypt_data(row.encrypted_body))}

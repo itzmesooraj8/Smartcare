@@ -30,6 +30,7 @@ class Appointment(Base):
     doctor_id = sa.Column(sa.String, sa.ForeignKey("users.id"), nullable=True, index=True)
     patient_id = sa.Column(sa.String, sa.ForeignKey("users.id"), nullable=False, index=True)
 
+    duration_minutes = sa.Column(sa.Integer, nullable=False, default=30)
     appointment_time = sa.Column(sa.DateTime(timezone=True), nullable=False, index=True)
     status = sa.Column(sa.Enum(AppointmentStatus), nullable=False, default=AppointmentStatus.booked)
     reason = sa.Column(sa.Text, nullable=True)

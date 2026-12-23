@@ -20,7 +20,7 @@ class VisitTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(engine.dispose)
         self.addCleanup(self.db.close)
         self.p, self.d, self.other = [
-            User(id=i, role=r, email=i+"@example.org", hashed_password="unused")
+            User(id=i, role=r, verification="verified", email=i+"@example.org", hashed_password="unused")
             for i, r in [("p","patient"), ("d","doctor"), ("other","patient")]
         ]
         self.db.add_all([self.p, self.d, self.other])
@@ -94,5 +94,24 @@ class VisitTests(unittest.IsolatedAsyncioTestCase):
                 join(self.p)
             self.assertEqual(missing.exception.status_code, 503)
         with patch.dict("os.environ", LIVEKIT_API_KEY="test", LIVEKIT_API_SECRET="x"*40, LIVEKIT_URL="wss://example.org"):
-            self.assertTrue(join(self.p)["token"])
+            from jose import jwt
+            claims = jwt.decode(join(self.p)["token"], "x"*40, algorithms=["HS256"])
+            self.assertEqual(claims["sub"], self.p.id)
+            self.assertEqual(claims["video"]["room"], "visit-"+event["id"])
+            self.assertTrue(claims["video"]["roomJoin"])
+            self.assertFalse(claims["video"].get("roomAdmin", False))
+            self.assertLessEqual(claims["exp"]-claims["nbf"], 300)
             self.assertTrue(join(self.d)["token"])
+            with self.assertRaises(HTTPException):
+                join(User(id="unrelated",role="doctor"))
+            with patch.dict("os.environ", LIVEKIT_API_KEY="devkey", ENVIRONMENT="production"):
+                with self.assertRaises(HTTPException) as dev:
+                    join(self.p)
+                self.assertEqual(dev.exception.status_code,503)
+            for status in ("cancelled","completed"):
+                self.db.get(Appointment,event["id"]).status=status
+                self.db.commit()
+                for user in (self.p,self.d):
+                    with self.assertRaises(HTTPException) as ended:
+                        join(user)
+                    self.assertEqual(ended.exception.status_code,409)

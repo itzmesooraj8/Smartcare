@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -87,7 +88,7 @@ const RegisterPage = () => {
       const wrapped = await wrapMasterKey(masterKey, formData.password);
 
       // Send raw password over TLS; let server hash it with bcrypt/argon2.
-      const payload: any = {
+      const payload = {
         email: formData.email,
         password: formData.password,
         full_name: formData.name,
@@ -128,7 +129,8 @@ const RegisterPage = () => {
       if (formData.role === 'patient') navigate('/patient/dashboard');
       else if (formData.role === 'admin') navigate('/admin-dashboard');
       else navigate('/dashboard');
-    } catch (error: any) {
+    } catch (err) {
+      const error = isAxiosError(err) ? err : {response:undefined};
       console.error("Registration error", error);
       if (error.response?.status === 409) {
         toast({

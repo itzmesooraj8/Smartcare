@@ -15,7 +15,7 @@ class DoctorResponse(BaseModel):
     id: int
     user_id: str
     name: str # from User
-    email: str # from User
+    email: Optional[str] = None
     avatar: Optional[str] = None # from User
     specialization: Optional[str] = None
     bio: Optional[str] = None
@@ -34,19 +34,26 @@ class UpdateDoctorProfile(BaseModel):
 
 @router.get("/", response_model=List[DoctorResponse])
 def get_doctors(
-    search: Optional[str] = None, 
+    search: Optional[str] = None,
     specialization: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
-    query = db.query(Doctor).join(User).filter(User.role == "doctor", User.is_active.is_(True))
-    
+    if db.bind.dialect.name == "postgresql":
+        from sqlalchemy import text
+        rows = db.execute(text("""SELECT id,user_id,coalesce(full_name,'Doctor') AS name,specialization,bio,
+          consultation_fee,availability FROM public.doctor_directory
+          WHERE (:term IS NULL OR full_name ILIKE :term) AND (:spec IS NULL OR specialization ILIKE :spec)"""),
+          {"term": f"%{search}%" if search else None, "spec": f"%{specialization}%" if specialization else None})
+        return rows.mappings().all()
+    query = db.query(Doctor).join(User).filter(User.role == "doctor", User.verification == "verified", User.is_active.is_(True))
+
     if search:
         query = query.filter(User.full_name.ilike(f"%{search}%"))
     if specialization:
         query = query.filter(Doctor.specialization.ilike(f"%{specialization}%"))
-        
+
     doctors = query.all()
-    
+
     # Map to response schema manually if needed, or rely on ORM mode if structure matches
     # Since we are flattening User fields into the response, we might need a helper or manual map
     results = []
@@ -54,8 +61,8 @@ def get_doctors(
         results.append({
             "id": d.id,
             "user_id": d.user_id,
-            "name": d.user.full_name if d.user.full_name else d.user.email.split('@')[0],
-            "email": d.user.email,
+            "name": d.user.full_name or "Doctor",
+
             "avatar": getattr(d.user, "avatar", None),
             "specialization": d.specialization,
             "bio": d.bio,
@@ -80,14 +87,14 @@ def update_profile(
 ):
     if current_user.role != 'doctor':
         raise HTTPException(status_code=403, detail="Only doctors can update this profile")
-        
+
     doctor = db.query(Doctor).filter(Doctor.user_id == current_user.id).first()
-    
+
     # Auto-create profile if missing for a doctor user
     if not doctor:
         doctor = Doctor(user_id=current_user.id)
         db.add(doctor)
-    
+
     if payload.specialization is not None:
         doctor.specialization = payload.specialization
     if payload.bio is not None:
@@ -103,9 +110,8 @@ def update_profile(
                     or window[0] >= window[1]):
                 raise HTTPException(422, "Invalid weekly hours")
         doctor.availability = payload.availability
-        
-    db.commit()
-    db.refresh(doctor)
+
+    db.flush()
     return {"status": "success", "profile": {
         "specialization": doctor.specialization,
         "bio": doctor.bio
