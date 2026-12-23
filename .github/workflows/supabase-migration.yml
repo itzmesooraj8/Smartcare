@@ -4,10 +4,15 @@ on:
   pull_request:
     paths:
       - 'supabase/migrations/**'
-  push:
-    branches: [ main ]
-    paths:
-      - 'supabase/migrations/**'
+      - '.github/workflows/supabase-migration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-staging-migrations
+  cancel-in-progress: false
 
 jobs:
   migration-lint:
@@ -20,20 +25,24 @@ jobs:
         with:
           version: latest
 
-      - name: Verify Migration Files Formatting
+      - name: Verify Migration Files
         run: |
-          echo "Validating migration SQL files..."
-          for file in supabase/migrations/*.sql; do
+          set -euo pipefail
+          test -d supabase/migrations
+          shopt -s nullglob
+          files=(supabase/migrations/*.sql)
+          test ${#files[@]} -gt 0 || (echo "No SQL migrations found" && exit 1)
+          for file in "${files[@]}"; do
             echo "Checking $file"
-            test -s "$file" || (echo "Empty migration file: $file" && exit 1)
+            test -s "$file"
           done
-          echo "All migration files are non-empty and well-formed."
+          echo "All migration files are present and non-empty."
 
-  production-migration:
-    name: Production Migration Deployment
+  staging-migration:
+    name: Deploy migrations to STAGING only
     needs: migration-lint
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    environment: production
+    if: github.event_name == 'workflow_dispatch'
+    environment: staging
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,15 +51,28 @@ jobs:
         with:
           version: latest
 
-      - name: Push migrations to Supabase Production
+      - name: Validate staging configuration
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+          PROJECT_ID: ${{ vars.PROJECT_ID }}
         run: |
-          if [ -n "$PROJECT_ID" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
-            supabase link --project-ref "$PROJECT_ID"
-            supabase db push
-          else
-            echo "Supabase production secrets not configured in GitHub repository environments yet. Skipping automated push."
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN" || (echo "::error::Missing staging SUPABASE_ACCESS_TOKEN" && exit 1)
+          test -n "$SUPABASE_DB_PASSWORD" || (echo "::error::Missing staging SUPABASE_DB_PASSWORD" && exit 1)
+          test -n "$PROJECT_ID" || (echo "::error::Missing staging PROJECT_ID variable" && exit 1)
+          if [ "$PROJECT_ID" = "zgluklhdnnqsnnnylkxw" ]; then
+            echo "::error::Production project ref is forbidden in the staging workflow."
+            exit 1
           fi
+          echo "Staging configuration is present. Project ref: $PROJECT_ID"
+
+      - name: Link and push migrations to staging
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PROJECT_ID: ${{ vars.PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          supabase link --project-ref "$PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --password "$SUPABASE_DB_PASSWORD"
