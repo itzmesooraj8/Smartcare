@@ -17,7 +17,16 @@ async def get_livekit_token(appointment_id: str, response: Response,
         visit = db.get(Appointment, appointment_id, with_for_update={"nowait": True})
     except OperationalError:
         raise HTTPException(409, "Visit is being updated. Retry shortly.") from None
-    if not visit or (current_user.role, current_user.id) not in (
+    if visit is None:
+        # UPDATE policies hide terminal rows from FOR UPDATE. A plain RLS
+        # read can distinguish a participant, but must never authorize a token.
+        closed = db.get(Appointment, appointment_id, populate_existing=True)
+        if closed and (current_user.role, current_user.id) in (
+            ("doctor", closed.doctor_id), ("patient", closed.patient_id)
+        ):
+            raise HTTPException(409, "Visit is no longer joinable.")
+        raise HTTPException(404, "Consultation unavailable")
+    if (current_user.role, current_user.id) not in (
         ("doctor", visit.doctor_id), ("patient", visit.patient_id)
     ):
         raise HTTPException(404, "Consultation unavailable")
