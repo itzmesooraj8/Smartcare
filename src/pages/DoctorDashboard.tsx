@@ -1,4 +1,4 @@
-﻿import { Link } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import Header from '@/components/layout/Header'
 import Sidebar from '@/components/layout/Sidebar'
@@ -24,7 +24,7 @@ export default function DoctorDashboard() {
     await api.put('/doctors/profile',{availability})
   }})
   return <div className="min-h-screen bg-slate-50 text-slate-900">
-    <Header/><div className="flex"><Sidebar/>
+    <Header/><div className="flex lg:pl-72"><Sidebar/>
       <main className="mx-auto w-full max-w-4xl space-y-7 p-5 md:p-10">
         <h1 className="text-3xl font-semibold">Doctor workspace</h1>
         <nav className="flex flex-wrap gap-5 font-medium text-teal-800">

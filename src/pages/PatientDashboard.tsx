@@ -28,29 +28,12 @@ const BentoCard = ({ children, className = "", delay = 0 }: { children: React.Re
   </motion.div>
 );
 
-const StatPill = ({ icon: Icon, label, value, color, delay }: any) => (
-  <motion.div
-    initial={{ scale: 0.9, opacity: 0 }}
-    animate={{ scale: 1, opacity: 1 }}
-    transition={{ delay }}
-    className="flex items-center gap-3 p-3 rounded-2xl bg-white/50 dark:bg-white/5 border border-white/20 dark:border-white/5"
-  >
-    <div className={`p-2 rounded-xl ${color} bg-opacity-10 dark:bg-opacity-20`}>
-      <Icon className={`w-5 h-5 ${color.replace('bg-', 'text-')}`} />
-    </div>
-    <div>
-      <div className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{label}</div>
-      <div className="text-lg font-bold text-foreground">{value}</div>
-    </div>
-  </motion.div>
-);
-
 // --- Main Page ---
 
 export default function PatientDashboard() {
   const { user } = useAuth();
   const [loading, setLoading] = React.useState(true);
-  const [data, setData] = React.useState<any>(null);
+  const [data, setData] = React.useState<{upcoming_appointments:{appointment_time:string,doctor_id:string,status:string}[],recent_records:{created_at:string,title:string,summary?:string}[]}>(null);
 
   React.useEffect(() => {
     getPatientDashboardData()
@@ -119,7 +102,7 @@ export default function PatientDashboard() {
               </div>
               <div className="p-4 space-y-3">
                 {appointments.length > 0 ? (
-                  appointments.map((appt: any, i: number) => (
+                  appointments.map((appt, i: number) => (
                     <div key={i} className="flex items-center p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors">
                       <div className="flex-shrink-0 w-12 h-12 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg">
                         {new Date(appt.appointment_time).getDate()}
@@ -193,7 +176,7 @@ export default function PatientDashboard() {
                 <Link to="/patient/medical-records" className="text-sm text-blue-500 font-medium hover:underline">Secure Vault</Link>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-6">
-                {records.map((rec: any, i: number) => (
+                {records.map((rec, i: number) => (
                   <Link key={i} to={`/patient/medical-records`} className="bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-100 dark:border-white/5 hover:border-indigo-500/30 transition-all group">
                     <div className="flex items-start justify-between mb-2">
                       <div className="p-2 bg-blue-100 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-lg">

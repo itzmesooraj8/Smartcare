@@ -1,4 +1,9 @@
-﻿import { useEffect, useState } from "react";
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import VisitSummary from './VisitSummary'
+import { getAppointments } from '@/lib/api'
+import { isAxiosError } from 'axios';
+import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEncryption } from "@/hooks/useEncryption";
 import apiFetch from "@/lib/api";
@@ -25,6 +30,25 @@ interface MedicalRecord {
   notes?: EncryptedBlob;
 }
 
+function VisitRecords() {
+  const {user} = useAuth()
+  const visits = useQuery<{id:string,status:string,appointment_time:string}[]>({
+    queryKey:['schedule',user?.id],queryFn:getAppointments,gcTime:0,enabled:user?.role==='patient'
+  })
+  if(user?.role!=='patient') return null
+  const completed=visits.data?.filter(v=>v.status==='completed').reverse()
+  return <section className="mx-auto w-full max-w-2xl space-y-4 rounded-3xl border bg-white p-7 text-slate-900 shadow-sm">
+    <Link to="/appointments" className="text-teal-800">Back to appointments</Link>
+    <h1 className="text-2xl font-semibold">Visit summaries</h1>
+    {visits.isLoading && <p>Loading visits...</p>}
+    {visits.isError && <p role="alert">Unable to retrieve your visits.</p>}
+    {completed?.length===0 && <p>Completed appointments will appear here.</p>}
+    {completed?.map(v=><article className="border-t pt-4" key={v.id}>
+      {new Date(v.appointment_time).toLocaleString()}<VisitSummary id={v.id} doctor={false}/>
+    </article>)}
+  </section>
+}
+
 export default function MedicalRecordsPage() {
   const { user, masterKey, updateMasterKey } = useAuth();
   // We need the token actually, which useAuth doesn't expose directly but apiFetch uses internally.
@@ -34,7 +58,7 @@ export default function MedicalRecordsPage() {
   const { toast } = useToast();
 
   const [records, setRecords] = useState<MedicalRecord[]>([]);
-  const [decryptedCache, setDecryptedCache] = useState<Record<string, any>>({});
+  const [decryptedCache, setDecryptedCache] = useState<Record<string, {complaint:string;diagnosis:string;notes?:string}>>({});
   const [loading, setLoading] = useState(true);
 
   // Setup state
@@ -49,8 +73,8 @@ export default function MedicalRecordsPage() {
     // However, if we ALLOW legacy users, they can fetch 0 records.
 
     setLoading(true);
-    apiFetch({ url: "/medical-records", method: "GET" })
-      .then((res) => setRecords((res as any).data ?? res ?? []))
+    apiFetch({ url: "/medical-records/", method: "GET" })
+      .then((res) => setRecords(res.data ?? []))
       .catch((err) => {
         // console.error("Fetch error:", err);
         // If 403 or similar, it might be auth.
@@ -63,7 +87,7 @@ export default function MedicalRecordsPage() {
     if (!masterKey || records.length === 0) return;
 
     const decryptAll = async () => {
-      const newCache: Record<string, any> = {};
+      const newCache: Record<string, {complaint:string;diagnosis:string;notes?:string}> = {};
 
       for (const record of records) {
         try {
@@ -127,7 +151,8 @@ export default function MedicalRecordsPage() {
 
       toast({ title: "Vault Initialized", description: "Your secure medical vault is now active." });
       setShowSetup(false);
-    } catch (error: any) {
+    } catch (err) {
+      const error = isAxiosError(err) ? err : {response:undefined};
       console.error("Vault setup failed", error);
       toast({
         title: "Setup Failed",
@@ -142,7 +167,8 @@ export default function MedicalRecordsPage() {
   // --- Locked View (Legacy or Session Expired) ---
   if (!masterKey) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-black">
+      <div className="min-h-screen flex flex-col gap-8 items-center p-6 bg-slate-50 dark:bg-black">
+        <VisitRecords/>
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -151,22 +177,21 @@ export default function MedicalRecordsPage() {
           <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 shadow-2xl">
             {/* Header Gradient */}
             <div className="h-32 bg-gradient-to-br from-indigo-600 to-violet-700 flex items-center justify-center relative overflow-hidden">
-              <div className="absolute inset-0 bg-[url('/noise.png')] opacity-20 mix-blend-overlay" />
               <Shield className="w-16 h-16 text-white/90 drop-shadow-xl" strokeWidth={1.5} />
             </div>
 
             <div className="p-8 text-center space-y-6">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Vault Not Initialized</h2>
+                <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Document vault locked</h2>
                 <p className="text-slate-500 dark:text-slate-400 mt-2">
-                  Your account is active, but your encrypted medical vault has not been set up yet.
+                  Document vault access is separate from your signed visit summaries.
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-orange-50 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-900/40 text-left flex gap-3">
                 <Key className="w-5 h-5 text-orange-600 dark:text-orange-400 flex-shrink-0 mt-0.5" />
                 <p className="text-sm text-orange-800 dark:text-orange-300">
-                  We will generate a military-grade encryption key for you. Only you will hold this key.
+                  Only set up a new vault if you have never created one.
                 </p>
               </div>
 
@@ -217,6 +242,7 @@ export default function MedicalRecordsPage() {
   // --- Main Vault View ---
   return (
     <div className="container mx-auto p-6 lg:p-10 space-y-8 max-w-[1600px] min-h-screen bg-[#fafafa] dark:bg-black">
+      <VisitRecords/>
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <motion.h1
@@ -226,7 +252,7 @@ export default function MedicalRecordsPage() {
           >
             Medical Vault
           </motion.h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-2 text-lg">Zero-Knowledge Encrypted Clinical Records</p>
+          <p className="text-slate-500 dark:text-slate-400 mt-2 text-lg">Encrypted documents</p>
         </div>
         <div className="flex gap-3">
           <Badge variant="outline" className="h-10 px-4 rounded-full border-emerald-600/30 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/10 gap-2">

@@ -7,7 +7,7 @@ type Doctor = {user_id:string,name:string,specialization?:string}
 
 export default function AppointmentBookingPage() {
   const navigate = useNavigate()
-  const [doctor, choose] = useState('')
+  const [doctor, choose] = useState(new URLSearchParams(window.location.search).get('doctor')||'')
   const [day, change] = useState(new Date().toISOString().slice(0,10))
   const [time, select] = useState('')
   const [reason, describe] = useState('')

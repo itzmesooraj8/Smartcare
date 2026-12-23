@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { apiFetch } from '@/lib/api';
 
-interface Props {}
 
-export const RecoveryCodes: React.FC<Props> = () => {
+
+export const RecoveryCodes: React.FC = () => {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -12,8 +12,8 @@ export const RecoveryCodes: React.FC<Props> = () => {
     try {
       const { data } = await apiFetch.post<{ recovery_codes: string[] }>('/mfa-recovery/generate');
       setCodes(data.recovery_codes);
-    } catch (e: any) {
-      setError(e?.message || 'Failed to generate recovery codes');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to generate recovery codes');
     }
   };
 

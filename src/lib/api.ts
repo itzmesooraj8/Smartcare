@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import axios from 'axios';
 
-let baseURL = import.meta.env.VITE_API_URL || 'https://smartcare-zflo.onrender.com/api/v1';
+let baseURL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '/api/v1' : 'https://smartcare-zflo.onrender.com/api/v1');
 // Ensure strict /api/v1 suffix
 if (baseURL && !baseURL.endsWith('/api/v1')) {
   baseURL = baseURL.replace(/\/$/, '') + '/api/v1';
@@ -30,7 +30,7 @@ export async function getDoctors() {
   return res.data;
 }
 
-export async function bookAppointment(payload: any) {
+export async function bookAppointment(payload: { doctor_id:string; appointment_time:string; reason?:string }) {
   const res = await api.post('/appointments/', payload);
   return res.data;
 }

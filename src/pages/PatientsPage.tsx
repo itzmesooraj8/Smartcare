@@ -19,38 +19,7 @@ type Patient = {
   notes?: string;
 };
 
-const fallbackPatients: Patient[] = [
-  {
-    id: 'p1',
-    user_id: 'u-p1',
-    name: 'Maya Thompson',
-    email: 'maya@smartcare.app',
-    date_of_birth: '1994-01-04',
-    gender: 'Female',
-    blood_group: 'A+',
-    notes: 'Asthma follow-up pending in 2 weeks.',
-  },
-  {
-    id: 'p2',
-    user_id: 'u-p2',
-    name: 'Daniel Reyes',
-    email: 'daniel@smartcare.app',
-    date_of_birth: '1988-09-17',
-    gender: 'Male',
-    blood_group: 'O+',
-    notes: 'Post-operative physical therapy review required.',
-  },
-  {
-    id: 'p3',
-    user_id: 'u-p3',
-    name: 'Nora Ali',
-    email: 'nora@smartcare.app',
-    date_of_birth: '2001-04-30',
-    gender: 'Female',
-    blood_group: 'B-',
-    notes: 'Migraine pattern improved with current treatment.',
-  },
-];
+
 
 export default function PatientsPage() {
   const { user } = useAuth();
@@ -65,8 +34,8 @@ export default function PatientsPage() {
       try {
         const result = await apiFetch({ url: '/patients' });
         if (!mounted) return;
-        const payload = (result as any)?.data ?? result ?? [];
-        const mapped: Patient[] = payload.map((patient: any, index: number) => ({
+        const payload = result.data ?? [];
+        const mapped: Patient[] = payload.map((patient: Patient & {full_name?:string}, index: number) => ({
           id: String(patient.id ?? `patient-${index}`),
           user_id: String(patient.user_id ?? patient.id ?? `user-${index}`),
           name: patient.name ?? patient.full_name ?? 'Patient',
@@ -77,10 +46,10 @@ export default function PatientsPage() {
           avatar: patient.avatar,
           notes: patient.notes ?? 'No additional notes available.',
         }));
-        setPatients(mapped.length ? mapped : fallbackPatients);
+        setPatients(mapped);
       } catch {
         if (!mounted) return;
-        setPatients(fallbackPatients);
+        setPatients([]);
       }
     };
 

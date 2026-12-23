@@ -86,3 +86,6 @@ Thumbs.db
 
 # IDEs
 .idea/
+
+/test-results/
+/playwright-report/

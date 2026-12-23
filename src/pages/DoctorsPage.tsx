@@ -19,40 +19,7 @@ type Doctor = {
 
 const dayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const fallbackDoctors: Doctor[] = [
-  {
-    id: 'd1',
-    name: 'Dr. Helena Ward',
-    email: 'helena@smartcare.app',
-    specialization: 'Cardiology',
-    bio: 'Specialist in preventive cardiology and tele-consult follow-up care.',
-    availabilityDays: ['Mon', 'Tue', 'Thu', 'Fri'],
-  },
-  {
-    id: 'd2',
-    name: 'Dr. Alan Rivera',
-    email: 'alan@smartcare.app',
-    specialization: 'General Medicine',
-    bio: 'Primary care physician focused on diagnostics and long-term patient plans.',
-    availabilityDays: ['Mon', 'Wed', 'Fri', 'Sat'],
-  },
-  {
-    id: 'd3',
-    name: 'Dr. Priya Shah',
-    email: 'priya@smartcare.app',
-    specialization: 'Dermatology',
-    bio: 'Clinical dermatologist with digital-first image-led consultation workflows.',
-    availabilityDays: ['Tue', 'Wed', 'Thu', 'Sun'],
-  },
-  {
-    id: 'd4',
-    name: 'Dr. Marcus Lee',
-    email: 'marcus@smartcare.app',
-    specialization: 'Orthopedics',
-    bio: 'Sports injury expert supporting hybrid telehealth and in-clinic care.',
-    availabilityDays: ['Mon', 'Tue', 'Wed', 'Fri'],
-  },
-];
+
 
 export default function DoctorsPage() {
   const [search, setSearch] = useState('');
@@ -64,22 +31,22 @@ export default function DoctorsPage() {
 
     const load = async () => {
       try {
-        const result = await apiFetch.get('/doctors');
+        const result = await apiFetch.get('/doctors/');
         if (!mounted) return;
-        const payload = (result as any)?.data ?? [];
-        const mapped: Doctor[] = payload.map((doctor: any, index: number) => ({
-          id: String(doctor.id ?? `doctor-${index}`),
+        const payload = result.data ?? [];
+        const mapped: Doctor[] = payload.map((doctor: Doctor & {user_id:string,full_name?:string,availability?:Record<string,string[]>}, index: number) => ({
+          id: String(doctor.user_id ?? `doctor-${index}`),
           name: doctor.name ?? doctor.full_name ?? 'Doctor',
-          email: doctor.email ?? `doctor${index}@smartcare.app`,
+          email: '',
           specialization: doctor.specialization ?? 'General Medicine',
           bio: doctor.bio ?? 'Smartcare specialist available for digital consultations.',
           avatar: doctor.avatar,
-          availabilityDays: dayOrder.filter((_, dayIndex) => (dayIndex + index) % 2 === 0),
+          availabilityDays: dayOrder.filter(day=>doctor.availability?.[day.toLowerCase()]),
         }));
-        setDoctors(mapped.length ? mapped : fallbackDoctors);
+        setDoctors(mapped);
       } catch {
         if (!mounted) return;
-        setDoctors(fallbackDoctors);
+        setDoctors([]);
       }
     };
 
@@ -113,11 +80,11 @@ export default function DoctorsPage() {
       <Header />
       <div className="flex">
         <Sidebar />
-        <main className="flex-1 p-6 lg:p-8">
+        <main className="min-w-0 flex-1 p-6 lg:ml-72 lg:p-8">
           <div className="mx-auto max-w-7xl space-y-6">
             <div>
               <h1 className="text-3xl font-bold tracking-tight">Doctor Network</h1>
-              <p className="mt-2 text-sm text-[var(--lux-muted)]">Filter by specialization, check weekly availability, and launch consults instantly.</p>
+              <p className="mt-2 text-sm text-[var(--lux-muted)]">Filter by specialization, check weekly availability, and request a video visit.</p>
             </div>
 
             <div className="rounded-2xl border border-[var(--lux-border)] bg-[var(--lux-panel)] p-4">
@@ -178,7 +145,7 @@ export default function DoctorsPage() {
                     </div>
                     <div>
                       <h2 className="text-lg font-semibold leading-tight">{doctor.name}</h2>
-                      <p className="text-xs text-[var(--lux-muted)]">{doctor.email}</p>
+                      <p className="text-xs text-[var(--lux-muted)]"><Link to={"/doctors/"+encodeURIComponent(doctor.id)}>View verified profile</Link></p>
                     </div>
                   </div>
 
@@ -210,16 +177,14 @@ export default function DoctorsPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid gap-2">
                     <Link
-                      to="/book-appointment"
+                      to={'/book-appointment?doctor='+encodeURIComponent(doctor.id)}
                       className="rounded-xl border border-[var(--lux-border)] bg-[var(--lux-panel-strong)] px-3 py-2 text-center text-xs font-semibold text-[var(--lux-muted)]"
                     >
                       Book Slot
                     </Link>
-                    <button className="rounded-xl bg-[linear-gradient(135deg,var(--lux-cyan),var(--lux-violet))] px-3 py-2 text-xs font-semibold text-white shadow-[0_0_18px_color-mix(in_oklab,var(--lux-cyan)_30%,transparent)]">
-                      Consult
-                    </button>
+
                   </div>
                 </motion.article>
               ))}
@@ -236,14 +201,14 @@ export default function DoctorsPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs uppercase tracking-[0.12em] text-[var(--lux-muted)]">Smart Consultation</p>
-                  <h3 className="text-xl font-semibold">Need urgent guidance?</h3>
+                  <h3 className="text-xl font-semibold">Already have an appointment?</h3>
                 </div>
                 <Link
-                  to="/video-call"
+                  to="/appointments"
                   className="inline-flex items-center gap-2 rounded-xl border border-[var(--lux-border)] bg-[var(--lux-panel-strong)] px-4 py-2 text-sm font-semibold"
                 >
                   <Calendar size={15} />
-                  Start Teleconsult
+                  View visits
                 </Link>
               </div>
             </div>

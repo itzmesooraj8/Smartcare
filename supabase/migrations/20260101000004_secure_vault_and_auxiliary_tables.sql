@@ -1,3 +1,11 @@
+-- Fresh installations do not have the legacy Alembic tables.
+CREATE TABLE IF NOT EXISTS public.vault_entries (
+ id varchar PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+ user_id varchar NOT NULL REFERENCES public.users(id),
+ encrypted_master_key varchar NOT NULL, key_encryption_iv varchar,
+ key_derivation_salt varchar, created_at timestamptz DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.alembic_version (version_num varchar(32) PRIMARY KEY);
 -- Migration: Secure auxiliary and vault tables with Row Level Security, grant vault_entries privileges to smartcare_backend, and synchronize migration registry
 
 -- 1. Enable RLS on auxiliary tables

@@ -53,7 +53,7 @@ jobs:
 
       - run: npm run typecheck
       - run: npm test
-      - run: npx eslint src/pages/{HomePage,AppointmentPage,AppointmentBookingPage,VideoCallPage,WaitingRoom}.tsx
+      - run: npm run lint
 
       - name: Run Frontend Build
         run: npm run build
@@ -80,3 +80,51 @@ jobs:
           assert files[3].startswith('20260101000003_decouple'), 'Migration 000003 missing'
           print('Migration chain structure: PASS')
           "
+
+  visit-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 12
+    env:
+      PGPORT: '5432'
+      PGPASSWORD: local-ci-only
+      ENVIRONMENT: test
+      PYTHONPATH: smartcare-backend
+      LIVEKIT_URL: ws://127.0.0.1:7880
+      LIVEKIT_API_KEY: sc-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          pip install -r smartcare-backend/requirements.txt
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Replay migrations and test concurrent inserts and RLS
+        run: |
+          python smartcare-backend/scripts/check_postgres.py | tee /tmp/checks
+          grep -q '^PASS:' /tmp/checks
+          db=$(grep '^sc_test_' /tmp/checks)
+          echo "SC_TEST_DB=$db" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=postgresql://smartcare_backend:local-ci-only@127.0.0.1:5432/$db" >> "$GITHUB_ENV"
+          echo "ENCRYPTION_KEY=$(python -c 'from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
+          echo "LIVEKIT_API_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Test two Chromium sessions with synthetic audio and video
+        run: |
+          python smartcare-backend/scripts/browser_fixture.py seed
+          docker run -d --network host -e "LIVEKIT_KEYS=sc-ci: $LIVEKIT_API_SECRET" -e 'LIVEKIT_CONFIG=rtc: {udp_port: 7882, tcp_port: 7881, use_external_ip: false}' livekit/livekit-server:v1.14.1 --bind 127.0.0.1 --node-ip 127.0.0.1
+          python -m uvicorn app.main:app --port 8000 &
+          npm run dev -- --strictPort &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5173/api/v1/health
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:7880/
+          npm run test:e2e

@@ -168,6 +168,21 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 @app.on_event("startup")
 async def startup_event():
+    from app.core.config import _is_production_environment
+    if _is_production_environment():
+        if engine.dialect.name != "postgresql":
+            raise RuntimeError("Production requires PostgreSQL")
+        with engine.connect() as conn:
+            safe = conn.execute(text("""
+              SELECT current_user='smartcare_backend' AND NOT rolsuper AND NOT rolbypassrls
+              AND (SELECT count(*)=4 AND bool_and(row_security_active(c.oid))
+                   FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid
+                   WHERE n.nspname='public' AND c.relname IN
+                   ('users','appointments','medical_records','consultation_notes'))
+              FROM pg_roles WHERE rolname=current_user
+            """)).scalar()
+            if not safe:
+                raise RuntimeError("Runtime role or clinical RLS configuration invalid")
     try:
         if engine.dialect.name == "sqlite":
             Base.metadata.create_all(bind=engine)

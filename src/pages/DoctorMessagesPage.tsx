@@ -15,7 +15,7 @@ const useToast = () => {
     const el = document.createElement('div');
     el.id = id;
     el.className = `fixed bottom-6 right-6 z-50 w-80 p-3 rounded shadow-lg border ${variant === 'destructive' ? 'bg-red-600 text-white' : 'bg-white text-black'}`;
-    el.innerHTML = `<strong>${title}</strong><div class=\"text-sm\">${description || ''}</div>`;
+    el.textContent = [title,description].filter(Boolean).join(' - ');
     document.body.appendChild(el);
     setTimeout(() => el.classList.add('opacity-100'), 20);
     setTimeout(() => el.remove(), 4500);
@@ -112,7 +112,7 @@ export default function DoctorMessagesPage() {
   };
 
   const chat = useChat();
-  const { register, handleSubmit, reset, formState } = useForm({ resolver: zodResolver(chatSchema) });
+  const { register, handleSubmit, reset, formState } = useForm<z.infer<typeof chatSchema>>({ resolver: zodResolver(chatSchema) });
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -120,7 +120,7 @@ export default function DoctorMessagesPage() {
     bottomRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [chat.messages.length]);
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: z.infer<typeof chatSchema>) => {
     await chat.sendMessage(data.message);
     reset();
   };
@@ -188,7 +188,7 @@ export default function DoctorMessagesPage() {
                     {chat.loading ? <span className="animate-pulse">Sending...</span> : <Send className="h-4 w-4" />}
                   </button>
                 </div>
-                {formState.errors.message && <div className="text-red-600 text-sm mt-1">{(formState.errors.message as any)?.message}</div>}
+                {formState.errors.message && <div className="text-red-600 text-sm mt-1">{formState.errors.message?.message}</div>}
               </form>
             </section>
           </div>

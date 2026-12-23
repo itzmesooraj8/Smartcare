@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import apiFetch from '@/lib/api';
 
 export interface User {
@@ -7,6 +7,8 @@ export interface User {
   full_name?: string;
   name?: string;
   avatar?: string;
+  phone?: string; dateOfBirth?: string; address?: string; bloodType?: string;
+  emergency?: {name:string; phone:string; relation:string};
   role: 'patient' | 'doctor' | 'admin';
 }
 
@@ -14,9 +16,10 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   masterKey: CryptoKey | null;
-  login: (email: string, passwordHash: string, masterKey: CryptoKey | null) => Promise<any>;
-  register: (payload: any) => Promise<void>;
+  login: (email: string, passwordHash: string, masterKey: CryptoKey | null) => Promise<{mfa_required?:boolean; user?:User}>;
+  register: (payload: Record<string,unknown>) => Promise<void>;
   logout: () => void;
+  updateUser: (changes: Partial<User>)=>void;
   updateMasterKey: (key: CryptoKey) => void;
 }
 
@@ -27,7 +30,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [masterKey, setMasterKey] = useState<CryptoKey | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const sessionAttempt = useRef(0);
   useEffect(() => {
+    const attempt = ++sessionAttempt.current;
     const checkSession = async () => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 6000);
@@ -36,11 +41,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Query backend session via HttpOnly cookie
         const res = await apiFetch.get('/auth/me', {
           signal: controller.signal,
-        } as any).catch(() => null);
+        }).catch(() => null);
 
         clearTimeout(timeoutId);
 
-        const body = (res as any)?.data ?? null;
+        if(attempt !== sessionAttempt.current) return;
+        const body = res?.data ?? null;
         if (body?.user) {
           setUser(body.user as User);
         } else {
@@ -49,13 +55,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         setUser(null);
       } finally {
-        setIsLoading(false);
+        if(attempt === sessionAttempt.current) setIsLoading(false);
       }
     };
     checkSession();
   }, []);
 
   const login = async (email: string, passwordHash: string, key: CryptoKey | null) => {
+    sessionAttempt.current++;
     setIsLoading(true);
     try {
       // Backend automatically sets HttpOnly Secure SameSite cookie on response
@@ -81,7 +88,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const register = async (payload: any) => {
+  const register = async (payload: Record<string,unknown>) => {
+    sessionAttempt.current++;
     setIsLoading(true);
     try {
       const res = await apiFetch.post('/auth/register', payload);
@@ -121,6 +129,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         register,
         logout,
         updateMasterKey,
+        updateUser: changes=>setUser(old=>old ? {...old,...changes,id:old.id,role:old.role}:null),
       }}
     >
       {children}

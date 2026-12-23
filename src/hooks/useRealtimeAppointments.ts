@@ -14,13 +14,7 @@ export interface UIAppointment {
   mode: 'video' | 'clinic';
 }
 
-const INITIAL_APPOINTMENTS: UIAppointment[] = [
-  { id: 'a1', title: 'Follow-up consult', doctor: 'Dr. Helena Ward', date: format(new Date(), 'yyyy-MM-dd'), time: '09:30', status: 'confirmed', mode: 'video' },
-  { id: 'a2', title: 'Orthopedic review', doctor: 'Dr. Marcus Lee', date: format(subDays(new Date(), -2), 'yyyy-MM-dd'), time: '12:15', status: 'pending', mode: 'clinic' },
-  { id: 'a3', title: 'Dermatology check', doctor: 'Dr. Priya Shah', date: format(subDays(new Date(), -5), 'yyyy-MM-dd'), time: '16:00', status: 'cancelled', mode: 'video' },
-  { id: 'a4', title: 'Cardio consult', doctor: 'Dr. Helena Ward', date: format(subDays(new Date(), 2), 'yyyy-MM-dd'), time: '11:00', status: 'completed', mode: 'video' },
-  { id: 'a5', title: 'General care review', doctor: 'Dr. Alan Rivera', date: format(subDays(new Date(), -9), 'yyyy-MM-dd'), time: '14:40', status: 'confirmed', mode: 'clinic' },
-];
+const INITIAL_APPOINTMENTS: UIAppointment[] = [];
 
 export function useRealtimeAppointments() {
   const [appointments, setAppointments] = useState<UIAppointment[]>(INITIAL_APPOINTMENTS);
@@ -33,7 +27,7 @@ export function useRealtimeAppointments() {
       try {
         const data = await getAppointments();
         if (data && data.length > 0 && mounted) {
-          const mapped: UIAppointment[] = data.map((d: any) => {
+          const mapped: UIAppointment[] = data.map((d: {id:string, appointment_time:string,reason?:string,status:string}) => {
             const dt = new Date(d.appointment_time);
             return {
               id: d.id,
@@ -41,7 +35,7 @@ export function useRealtimeAppointments() {
               doctor: 'Dr. SmartCare Specialist',
               date: format(dt, 'yyyy-MM-dd'),
               time: format(dt, 'HH:mm'),
-              status: (d.status === 'booked' ? 'pending' : d.status) as any,
+              status: (d.status === 'booked' ? 'pending' : d.status) as UIAppointment['status'],
               mode: 'video',
             };
           });
@@ -72,7 +66,7 @@ export function useRealtimeAppointments() {
             doctor: newApt.doctor_name || 'Assigned Specialist',
             date: format(dt, 'yyyy-MM-dd'),
             time: format(dt, 'HH:mm'),
-            status: (newApt.status === 'booked' ? 'pending' : newApt.status) as any,
+            status: (newApt.status === 'booked' ? 'pending' : newApt.status) as UIAppointment['status'],
             mode: 'video',
           };
           setAppointments((prev) => [uiApt, ...prev.filter((a) => a.id !== uiApt.id)]);
@@ -92,7 +86,7 @@ export function useRealtimeAppointments() {
                 const dt = updatedApt.appointment_time ? new Date(updatedApt.appointment_time) : null;
                 return {
                   ...item,
-                  status: (updatedApt.status === 'booked' ? 'pending' : updatedApt.status) as any,
+                  status: (updatedApt.status === 'booked' ? 'pending' : updatedApt.status) as UIAppointment['status'],
                   date: dt ? format(dt, 'yyyy-MM-dd') : item.date,
                   time: dt ? format(dt, 'HH:mm') : item.time,
                 };

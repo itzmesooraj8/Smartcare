@@ -1,3 +1,4 @@
+import VisitSummary from './VisitSummary'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/contexts/AuthContext'
@@ -32,10 +33,11 @@ export default function AppointmentPage() {
           {!visits.length && <p>No appointments here yet.</p>}
           {visits.map(v=>{
             const update = (status:string)=>change.mutate({id:v.id,status})
-            return <article key={v.id} className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border bg-white p-6">
+            return <article data-visit={v.id} key={v.id} className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border bg-white p-6">
               <div><strong>{new Date(v.appointment_time).toLocaleString()}</strong>
                 <p className="text-sm text-slate-600">{doctor?'Patient '+v.patient_id:'Doctor '+v.doctor_id}</p>
                 <p className="capitalize text-teal-800">{v.status}</p>
+                {v.status==='completed' && <VisitSummary id={v.id} doctor={doctor}/>}
                 {v.reason && <details><summary>Patient intake</summary><p className="max-w-md whitespace-pre-line break-words">{v.reason}</p></details>}</div>
               <fieldset disabled={change.isPending} className="flex flex-wrap items-center gap-4">
                 {!past && doctor && v.status!=='confirmed' && <button onClick={()=>update('confirmed')}>Confirm</button>}
