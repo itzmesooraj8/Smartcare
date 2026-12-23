@@ -172,6 +172,12 @@ async def startup_event():
     if _is_production_environment():
         if engine.dialect.name != "postgresql":
             raise RuntimeError("Production requires PostgreSQL")
+        from app.core.summary_keys import keyring
+        from app.core.db_identity import bind_actor
+        from app.database import SessionLocal
+        keyring()
+        with SessionLocal() as probe:
+            bind_actor(probe, "startup-" + str(uuid.uuid4()))
         with engine.connect() as conn:
             safe = conn.execute(text("""
               SELECT current_user='smartcare_backend' AND NOT rolsuper AND NOT rolbypassrls

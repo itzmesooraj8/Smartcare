@@ -1,3 +1,5 @@
+from uuid import uuid4
+from app.core.db_identity import sign, bind_actor
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, Depends, status, Response, Cookie
 from fastapi.responses import JSONResponse
@@ -49,7 +51,7 @@ class RegisterRequest(BaseModel):
 
 def lookup(db, email):
     if db.bind.dialect.name == "postgresql":
-        return db.query(User).from_statement(text("SELECT * FROM public.login_account(:email)")).params(email=email).first()
+        return db.query(User).from_statement(text("SELECT * FROM public.login_account(:email,:proof)")).params(email=email, proof=sign(db,"login",email)).first()
     return db.query(User).filter(User.email == email).first()
 
 
@@ -62,16 +64,17 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     hashed = get_password_hash(payload.password)
     is_doctor = (payload.role == 'doctor')
     user = User(
+        id=str(uuid4()),
         email=payload.email,
         hashed_password=hashed,
         full_name=payload.full_name or None,
         role=payload.role or 'patient',
         is_active=(not is_doctor)
     )
+    if db.bind.dialect.name == "postgresql":
+        bind_actor(db, user.id)
     db.add(user)
     db.flush()
-    if db.bind.dialect.name == "postgresql":
-        db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid":user.id})
 
     # Store wrapped master key in vault if provided
     if payload.encrypted_master_key:
@@ -122,6 +125,7 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
     if not user or not user.is_active or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    account = {"id": str(user.id), "email": user.email, "full_name": user.full_name, "role": user.role}
     role = getattr(user, "role", "patient")
 
     # If user has MFA configured, issue a limited "pre_auth" token.
@@ -139,17 +143,19 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
         if getattr(request, "client", None):
             ip = getattr(request.client, "host", None)
         if db.bind and db.bind.dialect.name == "postgresql":
-            db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user.id)})
+            bind_actor(db, user.id)
             db.execute(
                 text("SELECT public.log_user_audit_event(:action, :res, :target, :ip)"),
-                {"action": "LOGIN", "res": "auth", "target": str(user.id), "ip": ip}
+                {"action": "MFA_CHALLENGE" if mfa_required else "LOGIN", "res": "auth", "target": str(user.id), "ip": ip}
             )
-            db.flush()
-    except Exception as e:
-        logger.error("AUDIT LOG FAILURE: %s", str(e))
+            db.commit()
+    except Exception:
+        db.rollback()
+        logger.error("Login audit unavailable")
+        raise HTTPException(503, "Sign-in unavailable") from None
 
     response = JSONResponse(content={
-        "user": {"id": str(user.id), "email": user.email, "full_name": getattr(user, 'full_name', None), "role": role},
+        "user": account,
         "mfa_required": mfa_required,
         "access_token": token,
     })

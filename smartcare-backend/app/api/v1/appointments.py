@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime
@@ -47,6 +47,7 @@ from app.models.appointment import Appointment
 from app.models.doctor import Doctor
 from app.models.user import User
 from app.core.encryption import encrypt_data, decrypt_data
+from app.core.summary_keys import seal, unseal, SummaryUnavailable
 from app.scheduling import ACTIVE, TRANSITIONS, slots
 
 
@@ -180,7 +181,10 @@ async def update_appointment_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    appointment = db.query(Appointment).filter(Appointment.id == appointment_id).with_for_update().first()
+    try:
+        appointment = db.query(Appointment).filter(Appointment.id == appointment_id).with_for_update(nowait=True).first()
+    except OperationalError:
+        raise HTTPException(409, "Visit is being updated. Retry shortly.") from None
     if not appointment:
         raise HTTPException(status_code=404, detail="Appointment not found")
 
@@ -199,6 +203,9 @@ async def update_appointment_status(
         raise HTTPException(409, "Appointment has not started")
     if payload.status not in TRANSITIONS.get(appointment.status, set()):
         raise HTTPException(409, "Invalid status transition")
+    if appointment.status == "confirmed" and payload.status in {"completed", "cancelled"}:
+        from app.api.v1.video import close_room
+        await close_room(appointment)
     appointment.status = payload.status
     db.flush()
 
@@ -211,6 +218,9 @@ async def update_appointment_status(
         "created_at": appointment.created_at.isoformat() if appointment.created_at else None,
     }
 
+    if db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT public.log_user_audit_event(:action,'appointment',:id,NULL)"),
+                   {"action":payload.status.upper(), "id":appointment_id})
     db.commit()
     lifecycle_event = payload.status if payload.status in {"confirmed", "cancelled", "completed"} else "updated"
 
@@ -248,9 +258,12 @@ def write_summary(appointment_id: str, payload: Summary, current_user=Depends(ge
     try:
         db.execute(text("""INSERT INTO consultation_notes (appointment_id,author_id,encrypted_body)
             VALUES (:id,:author,:body)"""), {"id":appointment_id,"author":current_user.id,
-                                             "body":encrypt_data(payload.model_dump_json())})
+                                             "body":seal(appointment_id,current_user.id,payload.model_dump())})
         db.execute(text("SELECT public.log_user_audit_event('SIGN','summary',:id,NULL)"), {"id":appointment_id})
         db.commit()
+    except SummaryUnavailable:
+        db.rollback()
+        raise HTTPException(503, "Summary storage unavailable") from None
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Summary already signed")
@@ -264,5 +277,8 @@ def read_summary(appointment_id: str, current_user=Depends(get_current_user), db
     if not row:
         return None
     db.execute(text("SELECT public.log_user_audit_event('READ','summary',:id,NULL)"), {"id":appointment_id})
-    return {"author":row.author_id, "created_at":row.created_at,
-            "fields":Summary.model_validate_json(decrypt_data(row.encrypted_body))}
+    try:
+        fields = Summary.model_validate(unseal(appointment_id,row.author_id,row.encrypted_body))
+    except (ValueError, SummaryUnavailable):
+        raise HTTPException(503, "Summary temporarily unavailable") from None
+    return {"author":row.author_id, "created_at":row.created_at, "fields":fields}

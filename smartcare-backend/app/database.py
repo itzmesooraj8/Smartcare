@@ -1,3 +1,4 @@
+from app.core.db_identity import bind_actor
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker, Session
 from fastapi import Request
@@ -127,12 +128,12 @@ def transactional_session(user_id: Optional[str] = None) -> Generator[Session, N
             if db.bind and db.bind.dialect.name == "postgresql":
                 # SET LOCAL binds the user context strictly to the current transaction.
                 # Must fail closed if identity establishment fails.
-                db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user_id)})
+                bind_actor(db, user_id)
         yield db
         db.commit()
     except Exception as exc:
         db.rollback()
-        logger.error(f"Transaction failed, rolled back: {exc}")
+        logger.error("Transaction failed and was rolled back")
         raise
     finally:
         db.close()
@@ -156,7 +157,7 @@ def get_db(request: Request) -> Generator[Session, None, None]:
         if user_id:
             if db.bind and db.bind.dialect.name == "postgresql":
                 # Fail closed: NO try/except pass!
-                db.execute(text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": str(user_id)})
+                bind_actor(db, user_id)
         yield db
         db.commit()
     except Exception as exc:

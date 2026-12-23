@@ -17,11 +17,13 @@ with root.cursor() as c:
 db = psycopg2.connect(**opts, user="postgres", dbname=name)
 db.autocommit = True
 c = db.cursor()
-c.execute("CREATE SCHEMA supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations(version text PRIMARY KEY,name text, statements text[])")
 for file in sorted((Path(__file__).resolve().parents[2]/"supabase/migrations").glob("*.sql")):
     print(file.name, flush=True)
     c.execute(file.read_text(encoding="utf-8-sig"))
 print(name)
+from app.core.db_identity import proof
+identity_key = os.environ.setdefault("RLS_IDENTITY_KEY", os.urandom(32).hex())
+c.execute("INSERT INTO smartcare_private.identity_key(secret) VALUES (%s)",(bytes.fromhex(identity_key),))
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -36,8 +38,25 @@ c.execute("""INSERT INTO users(id,email,role,hashed_password,verification)
 def connect(uid):
     conn = psycopg2.connect(**opts, user="smartcare_backend", dbname=name)
     with conn.cursor() as cur:
-        cur.execute("SELECT set_config('app.current_user_id',%s,true)", (uid,))
+        cur.execute("SELECT pg_current_xact_id()::text")
+        signature = proof("actor",cur.fetchone()[0],uid)
+        cur.execute("SELECT set_config('app.current_user_id',%s,true), set_config('app.actor_proof',%s,true)", (uid,signature))
     return conn
+
+with connect("p1") as conn:
+    cur=conn.cursor()
+    cur.execute("SELECT requesting_user_id(),current_setting('app.actor_proof')")
+    uid,signature=cur.fetchone()
+    assert uid=="p1"
+    cur.execute("SELECT set_config('app.current_user_id','p2',true)")
+    cur.execute("SELECT requesting_user_id()")
+    assert cur.fetchone()[0] is None
+    conn.commit()
+    cur.execute("SELECT set_config('app.current_user_id','p1',true),set_config('app.actor_proof',%s,true)",(signature,))
+    cur.execute("SELECT requesting_user_id()")
+    assert cur.fetchone()[0] is None
+    cur.execute("SELECT count(*) FROM public.login_account('p1@example.org','invalid')")
+    assert cur.fetchone()[0]==0
 
 insert = """INSERT INTO appointments(doctor_id,patient_id,appointment_time,status)
  VALUES (%s,%s,date_trunc('day',now())+interval '2 days'+%s*interval '1 minute','booked')"""

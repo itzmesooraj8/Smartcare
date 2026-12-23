@@ -89,11 +89,4 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.recovery_seeds TO smartcare_backe
 -- 4. Revoke access from client roles
 REVOKE ALL ON public.vault_entries, public.vault_keys, public.mfa_recovery_codes, public.recovery_seeds, public.alembic_version FROM anon, authenticated;
 
--- 5. Reconcile Supabase migration registry
-INSERT INTO supabase_migrations.schema_migrations (version, name)
-VALUES 
-    ('20260101000001', 'secure_rls_and_roles'),
-    ('20260101000002', 'fix_audit_functions_uuid'),
-    ('20260101000003', 'decouple_audit_logs_fk'),
-    ('20260101000004', 'secure_vault_and_auxiliary_tables')
-ON CONFLICT (version) DO NOTHING;
+-- Migration history is managed by the Supabase CLI.
