@@ -1,3 +1,4 @@
+from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, Depends, status, Response, Cookie
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr
@@ -40,7 +41,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
     full_name: str | None = None
-    role: str | None = "patient"
+    role: Literal["doctor", "patient"] = "patient"
     encrypted_master_key: str | None = None
     key_encryption_iv: str | None = None
     key_derivation_salt: str | None = None
@@ -80,6 +81,9 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         except Exception:
             db.rollback()
 
+    if is_doctor:
+        return {"message": "pending_verification"}
+
     recovery_key = secrets.token_hex(32)
 
     # Issue full-access token on registration
@@ -107,7 +111,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 @limiter.limit("5/minute")
 def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
-    if not user or not verify_password(payload.password, user.hashed_password):
+    if not user or not user.is_active or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     role = getattr(user, "role", "patient")

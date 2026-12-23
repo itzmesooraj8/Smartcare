@@ -1,186 +1,52 @@
-import { useMemo, useState } from 'react';
-import {
-  eachDayOfInterval,
-  endOfMonth,
-  format,
-  isSameDay,
-  isSameMonth,
-  parseISO,
-  startOfMonth,
-  subDays,
-} from 'date-fns';
-import { motion } from 'framer-motion';
-import { CalendarDays, CircleDot, Video } from 'lucide-react';
-import Header from '@/components/layout/Header';
-import Sidebar from '@/components/layout/Sidebar';
-import Footer from '@/components/layout/Footer';
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useAuth } from '@/contexts/AuthContext'
+import api, { getAppointments } from '@/lib/api'
 
-import { useRealtimeAppointments } from '@/hooks/useRealtimeAppointments';
-
-const statusColor: Record<string, string> = {
-  pending: '#f59e0b',
-  confirmed: '#10b981',
-  cancelled: '#ef4444',
-  completed: '#7c3aed',
-};
+type Visit = {reason?:string,id:string,status:string,appointment_time:string,doctor_id:string,patient_id:string}
 
 export default function AppointmentPage() {
-  const { appointments, isLive, updateStatus } = useRealtimeAppointments();
-  const [monthCursor, setMonthCursor] = useState(new Date());
-  const [selectedDay, setSelectedDay] = useState<Date>(new Date());
-
-  const monthDays = useMemo(() => {
-    const start = startOfMonth(monthCursor);
-    const end = endOfMonth(monthCursor);
-    return eachDayOfInterval({ start, end });
-  }, [monthCursor]);
-
-  const selectedItems = useMemo(() => {
-    const day = format(selectedDay, 'yyyy-MM-dd');
-    return appointments.filter((item) => item.date === day);
-  }, [selectedDay, appointments]);
-
-  return (
-    <div className="min-h-screen bg-[var(--lux-bg)] text-[var(--lux-text)]">
-      <Header />
-      <div className="flex">
-        <Sidebar />
-        <main className="flex-1 p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-3xl font-bold tracking-tight">Appointments</h1>
-                <p className="mt-2 text-sm text-[var(--lux-muted)]">Mini calendar with status indicators and live session actions.</p>
-              </div>
-              {isLive && (
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  Supabase Realtime Live
-                </div>
-              )}
-            </div>
-
-            <div className="grid gap-4 xl:grid-cols-5">
-              <section className="rounded-2xl border border-[var(--lux-border)] bg-[var(--lux-panel)] p-4 xl:col-span-2">
-                <div className="mb-4 flex items-center justify-between">
-                  <button
-                    onClick={() => setMonthCursor((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))}
-                    className="rounded-lg border border-[var(--lux-border)] bg-[var(--lux-panel-strong)] px-3 py-1 text-xs"
-                  >
-                    Prev
-                  </button>
-                  <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-[var(--lux-muted)]">{format(monthCursor, 'MMMM yyyy')}</h2>
-                  <button
-                    onClick={() => setMonthCursor((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))}
-                    className="rounded-lg border border-[var(--lux-border)] bg-[var(--lux-panel-strong)] px-3 py-1 text-xs"
-                  >
-                    Next
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-[var(--lux-muted)]">
-                  {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day) => (
-                    <div key={day} className="py-1">{day}</div>
-                  ))}
-                </div>
-
-                <div className="mt-2 grid grid-cols-7 gap-1">
-                  {monthDays.map((day) => {
-                    const hasEvent = appointments.some((item) => item.date === format(day, 'yyyy-MM-dd'));
-                    const active = isSameDay(day, selectedDay);
-                    return (
-                      <button
-                        key={format(day, 'yyyy-MM-dd')}
-                        onClick={() => setSelectedDay(day)}
-                        className="relative rounded-lg border p-2 text-xs transition"
-                        style={{
-                          borderColor: active ? 'color-mix(in oklab, var(--lux-cyan) 65%, transparent)' : 'var(--lux-border)',
-                          background: active
-                            ? 'color-mix(in oklab, var(--lux-cyan) 14%, transparent)'
-                            : isSameMonth(day, monthCursor)
-                              ? 'var(--lux-panel-strong)'
-                              : 'transparent',
-                          color: isSameMonth(day, monthCursor) ? 'var(--lux-text)' : 'var(--lux-muted)',
-                        }}
-                      >
-                        {format(day, 'd')}
-                        {hasEvent && <CircleDot size={10} className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[var(--lux-cyan)]" />}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-4 rounded-xl border border-[var(--lux-border)] bg-[var(--lux-panel-strong)] p-3 text-xs text-[var(--lux-muted)]">
-                  Dot indicator means one or more appointments on that day.
-                </div>
-              </section>
-
-              <section className="rounded-2xl border border-[var(--lux-border)] bg-[var(--lux-panel)] p-4 xl:col-span-3">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.12em] text-[var(--lux-muted)]">
-                    <CalendarDays size={16} />
-                    {format(selectedDay, 'EEEE, MMM d')}
-                  </h2>
-                  <span className="text-xs text-[var(--lux-muted)]">{selectedItems.length} events</span>
-                </div>
-
-                <div className="space-y-3">
-                  {selectedItems.map((item, index) => (
-                    <motion.div
-                      key={item.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: index * 0.05 }}
-                      className="rounded-xl border border-[var(--lux-border)] bg-[var(--lux-panel-strong)] p-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <h3 className="text-sm font-semibold">{item.title}</h3>
-                          <p className="text-xs text-[var(--lux-muted)]">{item.doctor}</p>
-                        </div>
-                        <span
-                          className="rounded-full border px-2 py-1 text-[11px] font-semibold uppercase"
-                          style={{
-                            borderColor: `${statusColor[item.status]}55`,
-                            background: `${statusColor[item.status]}18`,
-                            color: statusColor[item.status],
-                          }}
-                        >
-                          {item.status}
-                        </span>
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between text-xs text-[var(--lux-muted)]">
-                        <span>{item.time}</span>
-                        <span className="capitalize">{item.mode}</span>
-                      </div>
-
-                      <div className="mt-3 flex gap-2">
-                        {item.mode === 'video' && item.status !== 'cancelled' && (
-                          <button className="inline-flex items-center gap-2 rounded-lg bg-[linear-gradient(135deg,var(--lux-cyan),var(--lux-violet))] px-3 py-2 text-xs font-semibold text-white">
-                            <Video size={14} />
-                            Join
-                          </button>
-                        )}
-                        <button className="rounded-lg border border-[var(--lux-border)] bg-[var(--lux-panel)] px-3 py-2 text-xs font-semibold text-[var(--lux-muted)]">
-                          View details
-                        </button>
-                      </div>
-                    </motion.div>
-                  ))}
-
-                  {selectedItems.length === 0 && (
-                    <div className="rounded-xl border border-[var(--lux-border)] bg-[var(--lux-panel-strong)] p-8 text-center text-sm text-[var(--lux-muted)]">
-                      No appointments scheduled for this day.
-                    </div>
-                  )}
-                </div>
-              </section>
-            </div>
-          </div>
-        </main>
+  const {user} = useAuth()
+  const doctor = user?.role === 'doctor'
+  const schedule = useQuery<Visit[]>({queryKey:['schedule',user?.id],queryFn:getAppointments,gcTime:0,refetchInterval:30000})
+  const change = useMutation({
+    mutationFn:({id,status}:{id:string,status:string})=>api.patch('/appointments/'+encodeURIComponent(id),{status}),
+    onSettled:()=>schedule.refetch()
+  })
+  const now = Date.now()
+  const history = (v:Visit)=>['completed','cancelled','no_show'].includes(v.status)||Date.parse(v.appointment_time)+1800000<=now
+  return <main className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900">
+    <div className="mx-auto max-w-4xl">
+      <Link to="/dashboard" className="text-teal-800">← Dashboard</Link>
+      <div className="my-8 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold">{doctor?'My schedule':'Appointments'}</h1>
+        {!doctor && <Link to="/book-appointment" className="rounded-xl bg-teal-800 px-5 py-3 text-white">Book a visit</Link>}
       </div>
-      <Footer />
+      {schedule.isLoading && <p>Loading appointments…</p>}
+      {(schedule.isError||change.isError) && <p role="alert">Couldn’t update the schedule. <button onClick={()=>schedule.refetch()}>Retry</button></p>}
+      {schedule.data && [false,true].map(past=>{
+        const visits = schedule.data.filter(v=>history(v)===past)
+        if(past) visits.reverse()
+        return <section key={String(past)} className="mb-10 space-y-3">
+          <h2 className="text-xl font-semibold">{past?'History':'Upcoming'}</h2>
+          {!visits.length && <p>No appointments here yet.</p>}
+          {visits.map(v=>{
+            const update = (status:string)=>change.mutate({id:v.id,status})
+            return <article key={v.id} className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border bg-white p-6">
+              <div><strong>{new Date(v.appointment_time).toLocaleString()}</strong>
+                <p className="text-sm text-slate-600">{doctor?'Patient '+v.patient_id:'Doctor '+v.doctor_id}</p>
+                <p className="capitalize text-teal-800">{v.status}</p>
+                {v.reason && <details><summary>Patient intake</summary><p className="max-w-md whitespace-pre-line break-words">{v.reason}</p></details>}</div>
+              <fieldset disabled={change.isPending} className="flex flex-wrap items-center gap-4">
+                {!past && doctor && v.status!=='confirmed' && <button onClick={()=>update('confirmed')}>Confirm</button>}
+                {!past && v.status==='confirmed' && <Link className="rounded-xl bg-teal-800 px-4 py-2 text-white" to={'/waiting-room?appointment='+encodeURIComponent(v.id)}>Join visit</Link>}
+                {doctor && v.status==='confirmed' && Date.parse(v.appointment_time)<=now && <button onClick={()=>update('completed')}>Complete</button>}
+                {!past && <button className="text-rose-800" onClick={()=>{if(window.confirm('Cancel this appointment?')) update('cancelled')}}>Cancel</button>}
+              </fieldset>
+            </article>
+          })}
+        </section>
+      })}
     </div>
-  );
+  </main>
 }

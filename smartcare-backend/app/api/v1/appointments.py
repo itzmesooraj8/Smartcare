@@ -39,57 +39,71 @@ class NotificationService:
 # ----------------------------------------
 
 
-from typing import Optional, Union
+from datetime import date, timezone
+from typing import Literal
+from uuid import uuid4
+from app.core.security import get_current_user
+from app.models.appointment import Appointment
+from app.models.doctor import Doctor
+from app.models.user import User
+from app.core.encryption import encrypt_data, decrypt_data
+from app.scheduling import ACTIVE, TRANSITIONS, slots
+
 
 class AppointmentCreate(BaseModel):
-    doctor_id: Union[str, int] = Field(..., description="Doctor user id")
+    doctor_id: str = Field(min_length=1, max_length=128)
     appointment_time: datetime
-    reason: Optional[str] = None
-    type: str = Field("video", description="video or in-person")
+    reason: Optional[str] = Field(None, max_length=1500)
+    type: Literal["video"] = "video"
 
 
-from app.core.security import get_current_user, get_current_user_id
-from app.models.appointment import Appointment
-from app.models.user import User
+@router.get("/availability")
+def availability(doctor_id: str, day: date, current_user=Depends(get_current_user), db=Depends(get_db)):
+    if current_user.role != "patient":
+        raise HTTPException(403, "Patient account required")
+    doctor = db.query(Doctor).join(User).filter(
+        Doctor.user_id == doctor_id, User.role == "doctor", User.is_active.is_(True)
+    ).first()
+    if not doctor:
+        raise HTTPException(404, "Doctor unavailable")
+    times = slots(doctor.availability, day, datetime.now(timezone.utc))
+    busy = db.query(Appointment.appointment_time).filter(
+        (Appointment.doctor_id == doctor_id) | (Appointment.patient_id == current_user.id),
+        Appointment.status.in_(ACTIVE), Appointment.appointment_time.in_(times)
+    ).all()
+    taken = {t if t.tzinfo else t.replace(tzinfo=timezone.utc) for t, in busy}
+    return [t for t in times if t not in taken]
 
 
 @router.post("/", status_code=201)
-async def create_appointment(payload: AppointmentCreate, user_id: str = Depends(get_current_user_id), db=Depends(get_db)):
-    doctor_id_str = str(payload.doctor_id)
-    # Prevent double booking: check existing appointment for same doctor and time
-    select_sql = text("SELECT id FROM appointments WHERE doctor_id = :doctor_id AND appointment_time = :appointment_time LIMIT 1")
-    existing = db.execute(select_sql, {
-        "doctor_id": doctor_id_str,
-        "appointment_time": payload.appointment_time,
-    }).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Doctor is already booked at this time")
-
-    # Insert appointment into DB
-    insert_sql = text("""
-    INSERT INTO appointments (doctor_id, patient_id, appointment_time, status, reason)
-    VALUES (:doctor_id, :patient_id, :appointment_time, :status, :reason)
-    RETURNING id, doctor_id, patient_id, appointment_time, status, reason, created_at
-    """)
+async def create_appointment(payload: AppointmentCreate, current_user=Depends(get_current_user), db=Depends(get_db)):
+    user_id = current_user.id
+    doctor_id_str = payload.doctor_id
+    if not payload.appointment_time.tzinfo:
+        raise HTTPException(422, "Timezone required")
+    start = payload.appointment_time.astimezone(timezone.utc)
+    if start not in availability(doctor_id_str, start.date(), current_user, db):
+        raise HTTPException(409, "Slot unavailable")
     try:
-        res = db.execute(insert_sql, {
-            "doctor_id": doctor_id_str,
-            "patient_id": user_id,
-            "appointment_time": payload.appointment_time,
-            "status": 'booked',
-            "reason": payload.reason,
-        })
+        reason = "intake-v1:" + encrypt_data(payload.reason) if payload.reason else None
+    except ValueError:
+        raise HTTPException(503, "Intake storage unavailable") from None
+    visit = Appointment(id=str(uuid4()), doctor_id=doctor_id_str, patient_id=user_id,
+                        appointment_time=start, status="booked", reason=reason)
+    try:
+        db.add(visit)
+        db.flush()
+        row = (visit.id, doctor_id_str, user_id, start, "booked", visit.reason, visit.created_at)
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Doctor is already booked at this time")
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to create appointment: {e}")
+        if getattr(exc.orig, "sqlstate", None) == "23505" or getattr(exc.orig, "pgcode", None) == "23505" or "UNIQUE constraint failed" in str(exc.orig):
+            raise HTTPException(409, "Slot unavailable") from None
+        raise HTTPException(500, "Booking failed") from None
 
-    row = res.first()
-    if not row:
-        raise HTTPException(status_code=500, detail="Failed to create appointment")
+    except Exception:
+        db.rollback()
+        raise HTTPException(500, "Booking failed") from None
 
     # --- Trigger Notification ---
     try:
@@ -103,7 +117,6 @@ async def create_appointment(payload: AppointmentCreate, user_id: str = Depends(
         "patient_id": str(row[2]),
         "appointment_time": row[3].isoformat() if row[3] is not None else None,
         "status": row[4],
-        "reason": row[5],
         "created_at": row[6].isoformat() if row[6] is not None else None,
     }
 
@@ -122,15 +135,13 @@ async def create_appointment(payload: AppointmentCreate, user_id: str = Depends(
 
 
 @router.get("/")
-def get_user_appointments(user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)):
-    """
-    Returns appointments for the authenticated patient.
-    """
-    from app.models.appointment import Appointment
-
+def get_user_appointments(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if current_user.role not in {"doctor", "patient"}:
+        raise HTTPException(403, "Schedule unavailable")
+    owner = Appointment.doctor_id if current_user.role == "doctor" else Appointment.patient_id
     rows = (
         db.query(Appointment)
-        .filter(Appointment.patient_id == user_id)
+        .filter(owner == current_user.id)
         .order_by(Appointment.appointment_time.asc())
         .all()
     )
@@ -143,7 +154,7 @@ def get_user_appointments(user_id: str = Depends(get_current_user_id), db: Sessi
             "patient_id": appt.patient_id,
             "appointment_time": appt.appointment_time.isoformat() if appt.appointment_time else None,
             "status": appt.status,
-            "reason": appt.reason,
+            "reason": decrypt_data(appt.reason[10:]) if (appt.reason or "").startswith("intake-v1:") else appt.reason,
             "created_at": appt.created_at.isoformat() if appt.created_at else None,
         })
     return results
@@ -160,13 +171,13 @@ async def update_appointment_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    appointment = db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    appointment = db.query(Appointment).filter(Appointment.id == appointment_id).with_for_update().first()
     if not appointment:
         raise HTTPException(status_code=404, detail="Appointment not found")
 
     user_id = str(current_user.id)
-    is_patient = str(appointment.patient_id) == user_id
-    is_doctor = str(appointment.doctor_id) == user_id
+    is_patient = current_user.role == "patient" and str(appointment.patient_id) == user_id
+    is_doctor = current_user.role == "doctor" and str(appointment.doctor_id) == user_id
     if not (is_patient or is_doctor):
         raise HTTPException(status_code=403, detail="Not authorized for this appointment")
 
@@ -175,6 +186,8 @@ async def update_appointment_status(
     if is_patient and payload.status not in {"cancelled"}:
         raise HTTPException(status_code=403, detail="Patients may only cancel their own appointments")
 
+    if payload.status not in TRANSITIONS.get(appointment.status, set()):
+        raise HTTPException(409, "Invalid status transition")
     appointment.status = payload.status
     db.commit()
     db.refresh(appointment)
@@ -185,17 +198,16 @@ async def update_appointment_status(
         "patient_id": str(appointment.patient_id),
         "appointment_time": appointment.appointment_time.isoformat() if appointment.appointment_time else None,
         "status": appointment.status,
-        "reason": appointment.reason,
         "created_at": appointment.created_at.isoformat() if appointment.created_at else None,
     }
 
     lifecycle_event = payload.status if payload.status in {"confirmed", "cancelled", "completed"} else "updated"
 
-    from app.realtime import publish_appointment
-    await publish_appointment(
-        event,
-        {str(appointment.patient_id), str(appointment.doctor_id)},
-        event_type=lifecycle_event,
-    )
+    try:
+        from app.realtime import publish_appointment
+        await publish_appointment(event, {str(appointment.patient_id), str(appointment.doctor_id)},
+                                  event_type=lifecycle_event)
+    except Exception:
+        logger.warning("Appointment update broadcast failed")
 
     return event

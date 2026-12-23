@@ -38,7 +38,7 @@ def get_doctors(
     specialization: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
-    query = db.query(Doctor).join(User)
+    query = db.query(Doctor).join(User).filter(User.role == "doctor", User.is_active.is_(True))
     
     if search:
         query = query.filter(User.full_name.ilike(f"%{search}%"))
@@ -56,13 +56,21 @@ def get_doctors(
             "user_id": d.user_id,
             "name": d.user.full_name if d.user.full_name else d.user.email.split('@')[0],
             "email": d.user.email,
-            "avatar": d.user.avatar,
+            "avatar": getattr(d.user, "avatar", None),
             "specialization": d.specialization,
             "bio": d.bio,
             "consultation_fee": d.consultation_fee,
             "availability": d.availability
         })
     return results
+
+@router.get("/hours")
+def hours(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if current_user.role != "doctor":
+        raise HTTPException(403, "Doctor account required")
+    doctor = db.query(Doctor).filter(Doctor.user_id == current_user.id).first()
+    return (doctor.availability or {}) if doctor else {}
+
 
 @router.put("/profile")
 def update_profile(
@@ -87,6 +95,13 @@ def update_profile(
     if payload.consultation_fee is not None:
         doctor.consultation_fee = payload.consultation_fee
     if payload.availability is not None:
+        import re
+        for day, window in payload.availability.items():
+            if (day not in "mon tue wed thu fri sat sun".split()
+                    or not isinstance(window, list) or len(window) != 2
+                    or not all(isinstance(t, str) and re.fullmatch(r"(?:[01]\d|2[0-3]):(?:00|30)", t) for t in window)
+                    or window[0] >= window[1]):
+                raise HTTPException(422, "Invalid weekly hours")
         doctor.availability = payload.availability
         
     db.commit()

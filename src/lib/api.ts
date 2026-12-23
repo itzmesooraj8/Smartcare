@@ -26,16 +26,16 @@ export async function getPatientDashboardData() {
 }
 
 export async function getDoctors() {
-  const res = await api.get('/doctors');
+  const res = await api.get('/doctors/');
   return res.data;
 }
 
 export async function bookAppointment(payload: any) {
-  const res = await api.post('/appointments', payload);
+  const res = await api.post('/appointments/', payload);
   return res.data;
 }
 
 export async function getAppointments() {
-  const res = await api.get('/appointments');
+  const res = await api.get('/appointments/');
   return res.data;
 }

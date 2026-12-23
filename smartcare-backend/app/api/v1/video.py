@@ -1,54 +1,37 @@
-import os
-from fastapi import APIRouter, Depends, HTTPException
-
-# Support either `livekit` (imported as `livekit`) or `livekit-api` (imported as `livekit_api`).
-try:
-    from livekit import api
-except Exception:
-    try:
-        # import dynamically to avoid static-analysis unresolved-import diagnostics in some editors
-        import importlib
-        _lk = importlib.import_module('livekit_api')  # type: ignore
-        api = getattr(_lk, 'api', _lk)
-    except Exception:
-        raise ImportError("Neither 'livekit' nor 'livekit_api' could be imported; install one of them.") from None
-
+﻿import os
+from datetime import datetime, timezone, timedelta
+from fastapi import APIRouter, Depends, HTTPException, Response
+from livekit import api
 from app.core.security import get_current_user
+from app.database import get_db
+from app.models.appointment import Appointment
 
 router = APIRouter()
 
-# ---------------------------------------------------------
-# GET THESE KEYS FROM https://cloud.livekit.io/ (FREE)
-# ---------------------------------------------------------
-LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "devkey")
-LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "devsecret")
-LIVEKIT_URL = os.getenv("LIVEKIT_URL", "wss://your-project.livekit.cloud")
 
-
-@router.get("/token/{room_id}")
-async def get_livekit_token(room_id: str, current_user = Depends(get_current_user)):
-    """
-    Generates a secure JWT Access Token for LiveKit Video Rooms.
-    """
-    if not LIVEKIT_API_KEY or "devkey" in LIVEKIT_API_KEY:
-        # Do not print sensitive data to STDOUT; log a warning instead.
-        import logging
-        logging.getLogger(__name__).warning("LiveKit keys not configured; using defaults for local development")
-
-    # Define permissions (User can join room, publish video/audio)
-    grant = api.VideoGrant(room_join=True, room_name=room_id)
-
-    # Identify the user
-    # Use user id as identity to avoid leaking email addresses into third-party tokens
-    identity = str(getattr(current_user, 'id', 'guest'))
-
-    # Create the token
-    token = api.AccessToken(
-        LIVEKIT_API_KEY,
-        LIVEKIT_API_SECRET,
-        grant=grant,
-        identity=identity,
-        name=getattr(current_user, 'full_name', identity)
-    )
-
-    return {"token": token.to_jwt(), "url": LIVEKIT_URL}
+@router.get("/token/{appointment_id}")
+def get_livekit_token(appointment_id: str, response: Response,
+                      current_user=Depends(get_current_user), db=Depends(get_db)):
+    visit = db.get(Appointment, appointment_id)
+    if not visit or (current_user.role, current_user.id) not in (
+        ("doctor", visit.doctor_id), ("patient", visit.patient_id)
+    ):
+        raise HTTPException(404, "Consultation unavailable")
+    start = visit.appointment_time
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    end = start + timedelta(minutes=30)
+    if visit.status != "confirmed" or not start - timedelta(minutes=10) <= now < end:
+        raise HTTPException(409, "Join a confirmed visit from 10 minutes before its start until its end.")
+    key, secret, url = [os.getenv("LIVEKIT_" + name, "").strip()
+                        for name in ("API_KEY", "API_SECRET", "URL")]
+    if (not key or not secret or key == "devkey" or secret == "devsecret"
+            or not url.startswith("wss://") or "your-project" in url):
+        raise HTTPException(503, "Video service unavailable")
+    token = (api.AccessToken(key, secret)
+             .with_identity(str(current_user.id))
+             .with_ttl(min(timedelta(minutes=5), end - now))
+             .with_grants(api.VideoGrants(room_join=True, room="visit-" + str(visit.id))))
+    response.headers["Cache-Control"] = "no-store"
+    return {"token": token.to_jwt(), "url": url}
