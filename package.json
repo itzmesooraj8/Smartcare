@@ -17,7 +17,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:e2e": "playwright test --workers=1"
+    "test:e2e": "playwright test --workers=1",
+    "build:demo": "vite build --config vite.demo.config.ts && node scripts/package-demo.mjs",
+    "test:demo": "npm run build:demo && node scripts/test-portfolio-demo.mjs"
   },
   "dependencies": {
     "@ai-sdk/xai": "^3.0.0",

@@ -89,3 +89,6 @@ Thumbs.db
 
 /test-results/
 /playwright-report/
+
+# Standalone portfolio demo build
+/dist-demo/

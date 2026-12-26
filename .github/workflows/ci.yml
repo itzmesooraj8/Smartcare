@@ -110,6 +110,8 @@ jobs:
           pip install -r smartcare-backend/requirements.txt
           npm ci
           npx playwright install --with-deps chromium
+      - name: Verify offline portfolio demo
+        run: npm run test:demo
       - name: Replay migrations and test concurrent inserts and RLS
         run: |
           export RLS_IDENTITY_KEY=$(openssl rand -hex 32)
