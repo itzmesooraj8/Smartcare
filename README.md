@@ -1,6 +1,8 @@
 # Smartcare Platform
 
-![Build Status](https://img.shields.io/badge/Build-Passing-success) ![Security](https://img.shields.io/badge/Security-HIPAA%2FGDPR--Aligned-blue) ![License](https://img.shields.io/badge/License-MIT-green)
+[![SmartCare CI](https://github.com/itzmesooraj8/Smartcare/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/itzmesooraj8/Smartcare/actions/workflows/ci.yml) ![License](https://img.shields.io/badge/License-MIT-green)
+
+**Portfolio MVP:** Book a visit as a patient, confirm and complete it as a clinician, then review the follow-up. Start with the [two-minute demo and verification guide](./docs/portfolio-demo.md). The offline preview uses fictional data. This project is not presented as a production clinical system or as compliance-certified.
 
 > [!IMPORTANT]
 > **Production database schema is migration-controlled. Never modify production schema manually.**
@@ -10,9 +12,9 @@
 
 ## 1. Executive Summary
 
-Smartcare is an enterprise-grade Telehealth and Electronic Health Record (EHR) orchestration engine designed to eliminate clinical friction and improve patient outcomes. Unlike standard video conferencing tools, Smartcare integrates real-time communication directly with clinical workflows, offering AI-assisted triage, encrypted record keeping, and audit-compliant file exchange.
+SmartCare is a telehealth portfolio MVP that connects appointment scheduling, video visits, and clinician-signed follow-up summaries. Patient and clinician roles interact through a React frontend, a FastAPI backend, PostgreSQL, and LiveKit.
 
-The platform is engineered with **HIPAA/GDPR-aligned security controls**, including cryptographic isolation of PHI, least-privilege database roles, and immutable append-only audit ledgers. See the [Compliance Control Matrix](./docs/compliance/control-matrix.md) for technical safeguard mappings.
+The implementation includes row-level access controls, encryption for visit summaries, and audit logging. The [control matrix](./docs/compliance/control-matrix.md) documents intended safeguards, not a compliance determination.
 
 ---
 
@@ -87,4 +89,4 @@ Comprehensive technical and operational specifications are available in the [`do
 
 - [Security Policy](./SECURITY.md) - Vulnerability reporting and responsible disclosure
 - [Contribution Guidelines](./CONTRIBUTING.md) - Code quality standards and commit protocols
-- [Environment Template](./.env.example) - Public variable keys (no values or secrets)
+- [Environment Template](./.env.example) - Public variable keys (no values or secrets)
