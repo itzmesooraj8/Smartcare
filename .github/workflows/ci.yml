@@ -112,6 +112,12 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify offline portfolio demo
         run: npm run test:demo
+      - name: Package the verified demo for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartCare-Portfolio-Demo
+          path: dist-demo/SmartCare-MVP-Demo.html
+          if-no-files-found: error
       - name: Replay migrations and test concurrent inserts and RLS
         run: |
           export RLS_IDENTITY_KEY=$(openssl rand -hex 32)
