@@ -11,7 +11,8 @@
     ],
     "env": {
         "VITE_API_URL": "https://smartcare-zflo.onrender.com/api/v1",
-        "VITE_WS_URL": "wss://smartcare-zflo.onrender.com/ws/chatbot"
+        "VITE_WS_URL": "wss://smartcare-zflo.onrender.com/ws/chatbot",
+        "VITE_DEMO_MODE": "true"
     },
     "headers": [
         {
