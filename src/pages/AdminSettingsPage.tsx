@@ -2,6 +2,7 @@ import React from 'react';
 import PatientShell from '@/components/layout/PatientShell';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
+import { resetDemoData } from '@/lib/demo';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
@@ -38,9 +39,10 @@ const AdminSettingsPage = () => {
   const resetDemo = () => {
     setBusy(true);
     try {
-      ['smartcare_demo_appointments', 'smartcare_demo_records', 'smartcare_demo_threads', 'smartcare_doctor_threads', 'smartcare_patient_settings'].forEach((k) => localStorage.removeItem(k));
+      resetDemoData();
       setConfirmReset(false);
-      toast({ title: 'Demo data reset', description: 'Appointments, records and chats are back to the demo start. Reload to see it.' });
+      toast({ title: 'Demo data reset', description: 'Appointments, records, chats, doctor profiles and settings are back to the demo start. Reloading to show the seed data.' });
+      setTimeout(() => window.location.reload(), 600);
     } finally {
       setBusy(false);
     }
@@ -85,11 +87,10 @@ const AdminSettingsPage = () => {
           <Card title="Platform preferences" desc="Default options for the SmartCare site." icon={SlidersHorizontal}>
             <div className="divide-y divide-slate-100 dark:divide-white/5">
               <Row icon={Users} id="allow-signups" label="Allow new sign-ups" desc="Let new patients create an account on the site" checked={prefs.allowSignups} onChange={(v: boolean) => update('allowSignups', v)} />
-              <Row icon={CalendarCheck} id="auto-confirm" label="Auto-confirm appointments" desc="New bookings are confirmed without review" checked={prefs.autoConfirm} onChange={(v: boolean) => update('autoConfirm', v)} />
-              <Row icon={Mail} id="weekly-digest" label="Weekly summary email" desc="Send a weekly activity summary to admins" checked={prefs.weeklyDigest} onChange={(v: boolean) => update('weeklyDigest', v)} />
-              <Row icon={ShieldCheck} id="show-contacts" label="Show contact details" desc="Display clinic address and phone on the public site" checked={prefs.showContacts} onChange={(v: boolean) => update('showContacts', v)} />
+              <Row icon={CalendarCheck} id="auto-confirm" label="Auto-confirm new bookings" desc="On: new patient bookings become confirmed at once. Off: they wait as requested until the doctor confirms. This is used by the booking flow." checked={prefs.autoConfirm} onChange={(v: boolean) => update('autoConfirm', v)} />
+
             </div>
-            <p className="text-xs text-slate-400 mt-4">In demo mode, these options are saved on this device only.</p>
+            <p className="text-xs text-slate-400 mt-4">Saved on this device only. Auto-confirm changes what the next booking does. Sign-up and contact options do not send any real email or data.</p>
           </Card>
 
           <Card title="Security" desc="Protect the admin account." icon={ShieldCheck}>
@@ -120,10 +121,10 @@ const AdminSettingsPage = () => {
                 <dd className="font-semibold text-slate-900 dark:text-white mt-0.5 capitalize">{user?.role || 'admin'}</dd>
               </div>
               <div>
-                <dt className="text-slate-500 dark:text-slate-400">Status</dt>
+                <dt className="text-slate-500 dark:text-slate-400">Account type</dt>
                 <dd className="mt-0.5">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Active
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Local demo account
                   </span>
                 </dd>
               </div>
@@ -149,7 +150,7 @@ const AdminSettingsPage = () => {
 
           <Card title="Demo data" desc="Reset the sample data on this device." icon={Database}>
             <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
-              This clears demo appointments, records and chats, then brings back the seed data. User accounts stay.
+              This clears demo appointments, records, chats, doctor profile edits and settings, then brings back the seed data. User accounts stay.
             </p>
             {confirmReset ? (
               <div className="flex flex-wrap gap-3">

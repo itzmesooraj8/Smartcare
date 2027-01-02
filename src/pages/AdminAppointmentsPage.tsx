@@ -9,10 +9,11 @@ import {
   Search, CalendarClock, Video, Check, X, RotateCcw, CheckCircle2, Clock, Ban, ArrowUpRight,
 } from 'lucide-react';
 
-type Appt = { id: string; doctor_id?: string; patient_name?: string; appointment_time: string; reason?: string; type?: string; status?: string };
+type Appt = { id: string; doctor_id?: string; doctor_name?: string; patient_name?: string; appointment_time: string; reason?: string; type?: string; status?: string; history?: Array<{ status: string; at: string; by?: string; note?: string; reason?: string }> };
 
 const statusTone: Record<string, string> = {
   confirmed: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
+  in_progress: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
   pending: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
   cancelled: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400',
   completed: 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300',
@@ -37,16 +38,8 @@ const AdminAppointmentsPage = () => {
 
   const load = React.useCallback(async () => {
     try {
-      const [a, p] = await Promise.all([
-        api.get('/appointments').then((r: any) => r.data).catch(() => []),
-        api.get('/patients').then((r: any) => r.data).catch(() => []),
-      ]);
-      const patList = Array.isArray(p) ? p : [];
-      const list = (Array.isArray(a) ? a : []).map((x: Appt, i: number) => ({
-        ...x,
-        patient_name: x.patient_name || (patList.length ? patList[i % patList.length]?.name : 'Patient') || 'Patient',
-      }));
-      setAppointments(list);
+      const a = await api.get('/appointments').then((r: any) => r.data).catch(() => []);
+      setAppointments(Array.isArray(a) ? a : []);
     } finally {
       setLoading(false);
     }
@@ -84,6 +77,7 @@ const AdminAppointmentsPage = () => {
     .filter((a) => !q
       || (a.reason || '').toLowerCase().includes(q)
       || (a.patient_name || '').toLowerCase().includes(q)
+      || (a.doctor_name || '').toLowerCase().includes(q)
       || String(a.doctor_id || '').toLowerCase().includes(q))
     .sort((a, b) => +new Date(a.appointment_time) - +new Date(b.appointment_time));
 
@@ -92,7 +86,7 @@ const AdminAppointmentsPage = () => {
     try {
       const res: any = await api.patch(`/appointments/${a.id}`, { status });
       const updated = res.data;
-      setAppointments((prev) => prev.map((x) => (x.id === a.id ? { ...x, ...updated, patient_name: x.patient_name } : x)));
+      setAppointments((prev) => prev.map((x) => (x.id === a.id ? { ...x, ...updated } : x)));
       toast({ title: `Appointment ${label}`, description: `${a.reason || 'Visit'} for ${a.patient_name}.` });
     } catch (e: any) {
       toast({ title: 'Could not update appointment', description: e?.response?.data?.detail || 'Please try again.', variant: 'destructive' });
@@ -183,7 +177,7 @@ const AdminAppointmentsPage = () => {
               const status = (a.status || 'pending').toLowerCase();
               const busy = busyId === a.id;
               const isVideo = a.type === 'video' || a.type === 'telemedicine';
-              const doctor = String(a.doctor_id || 'Unassigned').replace(/^Dr\.\s*/, '');
+              const doctor = a.doctor_name || String(a.doctor_id || 'Unassigned').replace(/^Dr\.\s*/, '');
               return (
                 <motion.div
                   key={a.id || i}
@@ -200,7 +194,7 @@ const AdminAppointmentsPage = () => {
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold text-slate-900 dark:text-white truncate">{a.reason || 'Consultation'}</div>
                       <div className="text-sm text-slate-500 dark:text-slate-400 truncate">
-                        {firstName(a)} · Dr. {doctor} · {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {firstName(a)} · {doctor} · {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-1.5">
                         <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${statusTone[status] || statusTone.pending}`}>{status}</span>
@@ -211,6 +205,16 @@ const AdminAppointmentsPage = () => {
                           </span>
                         )}
                       </div>
+                      {Array.isArray(a.history) && a.history.length > 0 && (
+                        <details className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                          <summary className="cursor-pointer hover:text-blue-600">Status history ({a.history.length})</summary>
+                          <ol className="mt-1 space-y-0.5 border-l border-slate-200 dark:border-white/10 pl-2">
+                            {a.history.map((h, hi) => (
+                              <li key={hi}>{h.status.replace('_', ' ')} · {new Date(h.at).toLocaleString()}{h.by ? ` · ${h.by}` : ''}{h.note ? ` · ${h.note}` : ''}{h.reason ? ` · ${h.reason}` : ''}</li>
+                            ))}
+                          </ol>
+                        </details>
+                      )}
                     </div>
                   </div>
 
@@ -220,15 +224,20 @@ const AdminAppointmentsPage = () => {
                         <Check className="w-4 h-4 mr-1.5" /> Confirm
                       </Button>
                     )}
-                    {status === 'confirmed' && (
-                      <>
-                        <Button size="sm" disabled={busy} onClick={() => setStatus(a, 'completed', 'completed')} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white h-9 px-4">
+                    {status === 'in_progress' && (
+                      <Button size="sm" disabled={busy} onClick={() => setStatus(a, 'completed', 'completed')} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white h-9 px-4">
+                        <CheckCircle2 className="w-4 h-4 mr-1.5" /> Complete
+                      </Button>
+                    )}
+                    {status === 'confirmed' && new Date(a.appointment_time).getTime() <= Date.now() && (
+                      <Button size="sm" disabled={busy} onClick={() => setStatus(a, 'completed', 'completed')} className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white h-9 px-4">
                           <CheckCircle2 className="w-4 h-4 mr-1.5" /> Complete
-                        </Button>
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus(a, 'cancelled', 'cancelled')} className="rounded-full h-9 px-4 text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-500/20 dark:hover:bg-rose-500/10">
-                          <X className="w-4 h-4 mr-1.5" /> Cancel
-                        </Button>
-                      </>
+                      </Button>
+                    )}
+                    {status === 'confirmed' && (
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus(a, 'cancelled', 'cancelled')} className="rounded-full h-9 px-4 text-rose-600 border-rose-200 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-500/20 dark:hover:bg-rose-500/10">
+                        <X className="w-4 h-4 mr-1.5" /> Cancel
+                      </Button>
                     )}
                     {status === 'cancelled' && (
                       <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus(a, 'confirmed', 'restored')} className="rounded-full h-9 px-4">

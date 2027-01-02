@@ -65,7 +65,10 @@ const SettingsPage = () => {
   );
 
   return (
-    <PatientShell title="Settings" subtitle="Manage alerts, privacy and your data." backTo={user?.role === 'doctor' ? '/doctor/dashboard' : '/patient/dashboard'} backLabel="Back to dashboard">
+    <PatientShell title="Settings" subtitle="Sample preferences. Saved on this device only. No alerts are sent." backTo={user?.role === 'doctor' ? '/doctor/dashboard' : '/patient/dashboard'} backLabel="Back to dashboard">
+      <div className="flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 dark:bg-blue-950/20 p-4 text-sm text-blue-900 dark:text-blue-200">
+        <p>Demo settings. Toggles are stored in this browser and do not send email, SMS or push messages. Password, two-factor, download and delete are not available in this demo.</p>
+      </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         <div className="space-y-6">
           <Card title="Notifications" desc="Choose how we remind you about visits and results." icon={Bell}>
@@ -76,7 +79,7 @@ const SettingsPage = () => {
             </div>
           </Card>
 
-          <Card title="Privacy and security" desc="Control who can see your profile and how your account is protected." icon={Shield}>
+          <Card title="Privacy and security (demo only)" desc="These toggles are visual samples. They do not change real access." icon={Shield}>
             <div className="divide-y divide-slate-100 dark:divide-white/5">
               <Row icon={Eye} id="profile-visibility" label="Profile visibility" desc="Allow your care team to view your profile" checked={prefs.visibility} onChange={(v: boolean) => update('visibility', v)} />
             </div>
@@ -109,15 +112,15 @@ const SettingsPage = () => {
               <div>
                 <dt className="text-slate-500 dark:text-slate-400">Status</dt>
                 <dd className="mt-0.5">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Active
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Local demo account
                   </span>
                 </dd>
               </div>
             </dl>
           </Card>
 
-          <Card title="Data management" desc="Download or remove your personal data." icon={Download}>
+          <Card title="Data management (not available in demo)" desc="These actions are disabled in this demo. Clear site data in your browser to remove sample data." icon={Download}>
             <div className="space-y-3">
               <Button variant="outline" className="w-full justify-start rounded-xl h-11" onClick={() => soon('Download my data')}>
                 <Download className="mr-2 h-4 w-4" /> Download my data

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import apiFetch from '@/lib/api';
-import { useToast } from '@/hooks/use-toast';
+import { DEMO_MODE, DEMO_ACCOUNTS } from '@/lib/demo';
 
 interface User {
   id: string;
@@ -16,6 +16,7 @@ interface AuthContextType {
   isLoading: boolean;
   masterKey: CryptoKey | null;
   login: (email: string, passwordHash: string, masterKey: CryptoKey | null) => Promise<void>;
+  loginAsDemo: (role: 'patient' | 'doctor' | 'admin') => Promise<void>;
   register: (payload: any) => Promise<void>;
   logout: () => void;
   updateMasterKey: (key: CryptoKey) => void;
@@ -95,6 +96,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // One-click entry for the local demo. No real credentials are collected.
+  const loginAsDemo = async (role: 'patient' | 'doctor' | 'admin') => {
+    if (!DEMO_MODE) throw new Error('Demo entry is only available in demo mode.');
+    const account = DEMO_ACCOUNTS[role];
+    await login(account.email, account.password, null);
+  };
+
   const register = async (payload: any) => {
     setIsLoading(true);
     try {
@@ -141,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, masterKey, login, register, logout, updateMasterKey, updateUser }}>
+    <AuthContext.Provider value={{ user, isLoading, masterKey, login, loginAsDemo, register, logout, updateMasterKey, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

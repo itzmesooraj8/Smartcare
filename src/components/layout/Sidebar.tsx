@@ -10,10 +10,8 @@ import {
   Settings,
   LogOut,
   Menu,
-  Archive,
   Users,
   Clipboard,
-  CreditCard,
   BookOpen,
   Video,
   LayoutDashboard,
@@ -21,7 +19,13 @@ import {
   Stethoscope,
   BarChart2,
   ShieldCheck,
+  Bell,
+  Globe,
+  X,
+  BarChart3,
+  User,
 } from 'lucide-react';
+import Logo from '@/components/Logo';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -36,17 +40,15 @@ type SidebarItem = {
 
 const ALL_ITEMS: SidebarItem[] = [
   // Patient
-  { id: 'dash', name: 'Dashboard', href: '/dashboard', icon: Home, roles: ['patient'] },
-  { id: 'appointments', name: 'Appointments', href: '/appointments', icon: Calendar, roles: ['patient'] },
+  { id: 'dash', name: 'Dashboard', href: '/patient/dashboard', icon: Home, roles: ['patient'] },
+  { id: 'appointments', name: 'Appointments', href: '/patient/appointments', icon: Calendar, roles: ['patient'] },
   { id: 'book', name: 'Book Appointment', href: '/book-appointment', icon: Calendar, roles: ['patient'] },
-  { id: 'records', name: 'Medical Records', href: '/medical-records', icon: FileText, roles: ['patient'] },
+  { id: 'records', name: 'Medical Records', href: '/patient/medical-records', icon: FileText, roles: ['patient'] },
   { id: 'labs', name: 'Lab Results', href: '/patient/lab-results', icon: Clipboard, roles: ['patient'] },
-  { id: 'waiting', name: 'Waiting Room', href: '/waiting-room', icon: Archive, roles: ['patient'] },
-  { id: 'video', name: 'Video Call', href: '/patient/video-call', icon: Video, roles: ['patient'] },
-  { id: 'messages', name: 'Messages', href: '/messages', icon: MessageSquare, roles: ['patient'] },
+  { id: 'notifications', name: 'Notifications', href: '/patient/notifications', icon: Bell, roles: ['patient'] },
+  { id: 'messages', name: 'Messages', href: '/patient/messages', icon: MessageSquare, roles: ['patient'] },
   { id: 'doctors', name: 'Doctors', href: '/doctors', icon: Users, roles: ['patient'] },
   { id: 'resources-patient', name: 'Patient Education', href: '/resources', icon: BookOpen, roles: ['patient'] },
-  { id: 'financial', name: 'Financial Hub', href: '/financial-hub', icon: CreditCard, roles: ['patient'] },
   { id: 'profile', name: 'Profile', href: '/patient/profile', icon: Users, roles: ['patient'] },
   { id: 'settings', name: 'Settings', href: '/patient/settings', icon: Settings, roles: ['patient'] },
   // Admin
@@ -55,17 +57,19 @@ const ALL_ITEMS: SidebarItem[] = [
   { id: 'admin-staff', name: 'Staff', href: '/admin/doctors', icon: Stethoscope, roles: ['admin'] },
   { id: 'admin-appointments', name: 'Appointments', href: '/admin/appointments', icon: CalendarClock, roles: ['admin'] },
   { id: 'admin-analytics', name: 'Analytics', href: '/admin/analytics', icon: BarChart2, roles: ['admin'] },
+  { id: 'admin-profile', name: 'Profile', href: '/admin/profile', icon: User, roles: ['admin'] },
   { id: 'admin-settings', name: 'Settings', href: '/admin/settings', icon: ShieldCheck, roles: ['admin'] },
   // Doctor
   { id: 'doctor-dash', name: 'Dashboard', href: '/doctor/dashboard', icon: Home, roles: ['doctor'] },
   { id: 'doctor-appointments', name: 'Appointments', href: '/doctor/appointments', icon: Calendar, roles: ['doctor'] },
   { id: 'patients', name: 'Patients', href: '/patients', icon: Users, roles: ['doctor'] },
   { id: 'doctor-messages', name: 'Messages', href: '/doctor/messages', icon: MessageSquare, roles: ['doctor'] },
-  { id: 'doctor-records', name: 'Medical Records', href: '/doctor/records', icon: FileText, roles: ['doctor'] },
-  { id: 'doctor-waiting', name: 'Waiting Room', href: '/waiting-room', icon: Archive, roles: ['doctor'] },
-  { id: 'doctor-video', name: 'Video Call', href: '/patient/video-call', icon: Video, roles: ['doctor'] },
+  { id: 'doctor-records', name: 'Visit Notes', href: '/doctor/records', icon: FileText, roles: ['doctor'] },
+  { id: 'doctor-notifications', name: 'Notifications', href: '/doctor/notifications', icon: Bell, roles: ['doctor'] },
+  { id: 'doctor-reports', name: 'Reports', href: '/reports-analytics', icon: BarChart3, roles: ['doctor'] },
   { id: 'doctor-resources', name: 'Patient Education', href: '/resources', icon: BookOpen, roles: ['doctor'] },
-  { id: 'doctor-settings', name: 'Settings', href: '/patient/settings', icon: Settings, roles: ['doctor'] },
+  { id: 'doctor-profile', name: 'Profile & Availability', href: '/doctor/profile', icon: Stethoscope, roles: ['doctor'] },
+  { id: 'doctor-settings', name: 'Settings', href: '/doctor/settings', icon: Settings, roles: ['doctor'] },
 ];
 
 // Back-compat export used by other components (Header etc.)
@@ -137,25 +141,51 @@ export default function Sidebar(): JSX.Element {
   const location = useLocation();
   const [open, setOpen] = React.useState(false);
 
+  React.useEffect(() => { setOpen(false); }, [location.pathname]);
+  React.useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
   const role = (user?.role as 'admin' | 'doctor' | 'patient') || 'patient';
   const items = ALL_ITEMS.filter((it) => it.roles.includes(role));
 
-  const activeIndex = items.findIndex((n) => (n.href === '/patient/video-call' || n.href === '/patient/settings' ? location.pathname === n.href : location.pathname.startsWith(n.href)));
+  const activeIndex = items.findIndex((n) => location.pathname === n.href || location.pathname.startsWith(n.href + '/'));
 
   // Shared sidebar design for all roles (patient, doctor, admin)
   return (
     <>
-      {isMobile && (
+      {isMobile && !open && (
         <div className="fixed z-50 top-4 left-4">
-          <button onClick={() => setOpen(true)} aria-label="Open navigation" className="p-2.5 rounded-xl bg-white/10 dark:bg-black/20 backdrop-blur-md border border-white/20 shadow-lg text-foreground hover:bg-white/20 transition-all">
+          <button
+            onClick={() => setOpen(true)}
+            aria-label="Open navigation"
+            aria-expanded={open}
+            className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 backdrop-blur-md border border-slate-200 dark:border-white/10 shadow-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-all"
+          >
             <Menu className="h-5 w-5" />
           </button>
         </div>
       )}
 
       <AnimatePresence>
+        {isMobile && open && (
+          <motion.button
+            key="nav-backdrop"
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setOpen(false)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm"
+          />
+        )}
         {(open || !isMobile) && (
           <motion.aside
+            key="nav-panel"
             initial={{ x: isMobile ? -300 : 0, opacity: isMobile ? 0 : 1 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: -300, opacity: 0 }}
@@ -164,23 +194,31 @@ export default function Sidebar(): JSX.Element {
           >
             {/* Logo Area */}
             <div className="flex items-center gap-4 mb-8 px-2 relative group">
-              <div className="relative w-10 h-10 flex items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/20 group-hover:shadow-indigo-500/40 transition-shadow duration-500">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-                </svg>
-                <div className="absolute inset-0 bg-white/20 rounded-xl animate-pulse-slow" />
+              <div className="relative w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-blue-100 shadow-sm group-hover:shadow-md transition-shadow duration-500">
+                <Logo compact />
               </div>
 
               <motion.div animate={collapsed ? { opacity: 0, width: 0, display: 'none' } : { opacity: 1, width: 'auto', display: 'block' }} className="overflow-hidden whitespace-nowrap">
-                <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400 tracking-tight">
+                <h1 className="text-xl font-bold text-blue-600 tracking-tight">
                   SmartCare
                 </h1>
-                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest ml-0.5">Health OS</p>
+                <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest ml-0.5">Demo portal</p>
               </motion.div>
             </div>
 
+            {isMobile && (
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close navigation"
+                className="absolute top-5 right-5 p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            )}
+
             {/* Navigation Items */}
-            <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar py-2 space-y-1">
+            <nav aria-label="Main navigation" className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar py-2 space-y-1">
               <LayoutGroup>
                 {items.map((item, idx) => {
                   const isActive = activeIndex === idx;
@@ -226,10 +264,19 @@ export default function Sidebar(): JSX.Element {
                   );
                 })}
               </LayoutGroup>
-            </div>
+            </nav>
 
             {/* Bottom Actions */}
             <div className="mt-6 pt-6 border-t border-slate-200/50 dark:border-white/5 px-1 space-y-3">
+              {/* Public website link */}
+              <NavLink
+                to="/"
+                className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/40 dark:hover:bg-white/5 transition-colors"
+                title="Main website"
+              >
+                <Globe className="h-5 w-5 shrink-0" />
+                {!collapsed && <span className="font-medium whitespace-nowrap">Main website</span>}
+              </NavLink>
               {/* Profile Card */}
               <div className={`flex items-center gap-3 p-2 rounded-2xl bg-gradient-to-b from-white/50 to-white/20 dark:from-white/5 dark:to-transparent border border-white/20 shadow-sm backdrop-blur-sm transition-all duration-300 ${collapsed ? 'justify-center' : ''}`}>
                 <Avatar className="h-9 w-9 border-2 border-white dark:border-white/10 shadow-sm">

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { FileText, Download, Calendar, Search, FlaskConical, Clock, CheckCircle2, ArrowUpRight } from 'lucide-react';
+import { FileText, Download, Calendar, Search, FlaskConical, Clock, CheckCircle2, ArrowUpRight, Info } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import PatientShell from '@/components/layout/PatientShell';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +19,7 @@ type LabResult = {
   doctor: string;
 };
 
+// Example reports only. Every value below is fictional sample data.
 const LAB_RESULTS: LabResult[] = [
   { id: '1', test: 'Complete Blood Count', category: 'Hematology', date: '2026-12-10', status: 'ready', result: 'Normal', reference: 'Within range', flag: 'normal', doctor: 'Dr. Sarah Johnson' },
   { id: '2', test: 'Lipid Panel', category: 'Biochemistry', date: '2026-12-08', status: 'ready', result: 'LDL 148 mg/dL', reference: 'LDL < 100 mg/dL', flag: 'attention', doctor: 'Dr. Sarah Johnson' },
@@ -46,8 +48,9 @@ const LabResultsCenter: React.FC = () => {
 
   const download = (r: LabResult) => {
     const text = [
-      'SmartCare Lab Result',
-      '====================',
+      'SmartCare EXAMPLE Lab Report (fictional demo data)',
+      '====================================================',
+      'NOT A REAL MEDICAL REPORT',
       `Test: ${r.test}`,
       `Category: ${r.category}`,
       `Date: ${fmtDate(r.date)}`,
@@ -56,7 +59,7 @@ const LabResultsCenter: React.FC = () => {
       `Reference: ${r.reference}`,
       `Status: ${r.status === 'ready' ? 'Ready' : 'Pending'}`,
       '',
-      'This document is for information only. Talk to your doctor about your results.',
+      'This is an example report from a portfolio demo. It is not medical advice.',
     ].join('\n');
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -79,10 +82,15 @@ const LabResultsCenter: React.FC = () => {
   return (
     <PatientShell
       title="Lab results"
-      subtitle="View and download your test reports."
+      subtitle="Example lab reports for the demo. All values are fictional samples."
       backTo="/patient/dashboard"
       backLabel="Back to dashboard"
     >
+      <div className="flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 dark:bg-blue-950/20 p-4 text-sm text-blue-900 dark:text-blue-200">
+        <Info className="w-4 h-4 mt-0.5 shrink-0" />
+        <p>These four reports are examples only. They do not belong to you or to any real person. Downloads are plain text files marked as examples.</p>
+      </div>
+
       {/* Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-zinc-900/70 border border-slate-200/70 dark:border-white/10 rounded-2xl p-5 shadow-sm flex items-center gap-4">
@@ -189,9 +197,11 @@ const LabResultsCenter: React.FC = () => {
                     <Download className="w-4 h-4 mr-2" /> Download
                   </Button>
                   {r.status === 'ready' && (
-                    <Button size="sm" variant="ghost" className="rounded-full text-indigo-600 dark:text-indigo-400" onClick={() => toast({ title: 'Tip', description: 'Share this result with your doctor in Messages.' })}>
-                      Ask a doctor <ArrowUpRight className="w-4 h-4 ml-1" />
-                    </Button>
+                    <Link to="/patient/messages">
+                      <Button size="sm" variant="ghost" className="rounded-full text-indigo-600 dark:text-indigo-400">
+                        Ask in Messages <ArrowUpRight className="w-4 h-4 ml-1" />
+                      </Button>
+                    </Link>
                   )}
                 </div>
               </div>
@@ -201,7 +211,7 @@ const LabResultsCenter: React.FC = () => {
       )}
 
       <p className="text-xs text-slate-400 text-center">
-        Lab results are for information only. Talk to your doctor before you change any treatment.
+        Example reports for a portfolio demo, not medical results or advice.
       </p>
     </PatientShell>
   );

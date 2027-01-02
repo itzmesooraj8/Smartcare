@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Activity, Menu, X } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 const AnimatedNavLink: React.FC<{ to: string; children: React.ReactNode; isOverWhiteSection?: boolean }> = ({ to, children, isOverWhiteSection }) => {
   return (
@@ -30,6 +31,8 @@ const AnimatedNavLink: React.FC<{ to: string; children: React.ReactNode; isOverW
 export const MiniNavbar = () => {
   const [open, setOpen] = useState(false);
   const [isOverWhiteSection, setIsOverWhiteSection] = useState(false);
+  const { user, logout } = useAuth();
+  const dashboardHref = user?.role === 'admin' ? '/admin/dashboard' : user?.role === 'doctor' ? '/doctor/dashboard' : user?.role === 'patient' ? '/patient/dashboard' : '/dashboard';
 
   useEffect(() => {
     const handleScroll = () => {
@@ -109,21 +112,41 @@ export const MiniNavbar = () => {
 
           {/* Auth Buttons - Desktop */}
           <div className="hidden md:flex items-center gap-3 flex-1 justify-end">
-            <NavLink
-              to="/login"
-              className={`px-4 py-2 rounded-full text-xs sm:text-sm border transition-all duration-500 ${styles.loginBtn}`}
-            >
-              Log In
-            </NavLink>
-            
-            <div className="relative group">
-               <NavLink
-                to="/register"
-                className={`relative inline-block px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-500 ${styles.signupBtn}`}
-              >
-                Sign Up
-              </NavLink>
-            </div>
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className={`px-4 py-2 rounded-full text-xs sm:text-sm border transition-all duration-500 ${styles.loginBtn}`}
+                >
+                  Log Out
+                </button>
+                <NavLink
+                  to={dashboardHref}
+                  className={`relative inline-block px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-500 ${styles.signupBtn}`}
+                >
+                  Dashboard
+                </NavLink>
+              </>
+            ) : (
+              <>
+                <NavLink
+                  to="/login"
+                  className={`px-4 py-2 rounded-full text-xs sm:text-sm border transition-all duration-500 ${styles.loginBtn}`}
+                >
+                  Log In
+                </NavLink>
+                
+                <div className="relative group">
+                   <NavLink
+                    to="/register"
+                    className={`relative inline-block px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-500 ${styles.signupBtn}`}
+                  >
+                    Sign Up
+                  </NavLink>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Mobile logo (left) + Hamburger (right) */}
@@ -166,22 +189,41 @@ export const MiniNavbar = () => {
                 ))}
               </div>
 
-              <div className="border-t border-gray-200 mt-4 pt-4 flex gap-3">
-                <NavLink
-                  to="/login"
-                  onClick={() => setOpen(false)}
-                  className="flex-1 text-center px-3 py-2 rounded-full border border-gray-200 text-gray-700 bg-white/60"
-                >
-                  Log In
-                </NavLink>
-                <NavLink
-                  to="/register"
-                  onClick={() => setOpen(false)}
-                  className="flex-1 text-center px-3 py-2 rounded-full font-semibold bg-gradient-to-r from-emerald-400 to-cyan-500 text-black shadow-[0_8px_24px_rgba(57,224,121,0.12)]"
-                >
-                  Sign Up
-                </NavLink>
-              </div>
+              {user ? (
+                <div className="border-t border-gray-200 mt-4 pt-4 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => { setOpen(false); void logout(); }}
+                    className="flex-1 text-center px-3 py-2 rounded-full border border-gray-200 text-gray-700 bg-white/60"
+                  >
+                    Log Out
+                  </button>
+                  <NavLink
+                    to={dashboardHref}
+                    onClick={() => setOpen(false)}
+                    className="flex-1 text-center px-3 py-2 rounded-full font-semibold bg-gradient-to-r from-emerald-400 to-cyan-500 text-black shadow-[0_8px_24px_rgba(57,224,121,0.12)]"
+                  >
+                    Dashboard
+                  </NavLink>
+                </div>
+              ) : (
+                <div className="border-t border-gray-200 mt-4 pt-4 flex gap-3">
+                  <NavLink
+                    to="/login"
+                    onClick={() => setOpen(false)}
+                    className="flex-1 text-center px-3 py-2 rounded-full border border-gray-200 text-gray-700 bg-white/60"
+                  >
+                    Log In
+                  </NavLink>
+                  <NavLink
+                    to="/register"
+                    onClick={() => setOpen(false)}
+                    className="flex-1 text-center px-3 py-2 rounded-full font-semibold bg-gradient-to-r from-emerald-400 to-cyan-500 text-black shadow-[0_8px_24px_rgba(57,224,121,0.12)]"
+                  >
+                    Sign Up
+                  </NavLink>
+                </div>
+              )}
             </div>
           </div>
         </div>

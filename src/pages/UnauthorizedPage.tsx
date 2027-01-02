@@ -2,9 +2,13 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Shield, ArrowLeft } from 'lucide-react';
+import { Shield, ArrowLeft, Home as HomeIcon } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 const UnauthorizedPage = () => {
+  const { user } = useAuth();
+  const dashboardHref = user?.role === 'admin' ? '/admin/dashboard' : user?.role === 'doctor' ? '/doctor/dashboard' : user?.role === 'patient' ? '/patient/dashboard' : '/dashboard';
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md text-center shadow-card">
@@ -27,13 +31,19 @@ const UnauthorizedPage = () => {
           
           <div className="flex flex-col space-y-2">
             <Button asChild>
-              <Link to="/dashboard">
+              <Link to={dashboardHref}>
                 <ArrowLeft className="w-4 h-4 mr-2" />
-                Go to Dashboard
+                Go to my dashboard
               </Link>
             </Button>
             <Button variant="outline" asChild>
-              <Link to="/">Back to Home</Link>
+              <Link to="/">
+                <HomeIcon className="w-4 h-4 mr-2" />
+                Back to home
+              </Link>
+            </Button>
+            <Button variant="ghost" asChild>
+              <Link to="/sitemap">Open sitemap</Link>
             </Button>
           </div>
         </CardContent>

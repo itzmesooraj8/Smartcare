@@ -8,353 +8,138 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { useEncryption } from '@/hooks/useEncryption';
 import LoadingSpinner from '@/components/LoadingSpinner';
-import { Heart, Eye, EyeOff } from 'lucide-react';
+import Logo from '@/components/Logo';
+import { Eye, EyeOff, Info } from 'lucide-react';
 
 type UserRole = 'patient' | 'doctor' | 'admin';
 
 const RegisterPage = () => {
   const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    role: 'patient' as UserRole,
-    acceptTerms: false
+    name: '', email: '', password: '', confirmPassword: '',
+    role: 'patient' as UserRole, acceptTerms: false,
   });
-  // Local state for doctor's license file
-  const [licenseFile, setLicenseFile] = useState<File | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-  const { register, isLoading } = useAuth();
-  const { login } = useAuth();
+  const { register, login, isLoading } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { generateMasterKey, wrapMasterKey } = useEncryption();
 
-  const handleInputChange = (field: string, value: string | boolean) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
-  };
+  const setField = (field: string, value: string | boolean) => setFormData((prev) => ({ ...prev, [field]: value }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    // Validation
-    if (!formData.name || !formData.email || !formData.password || !formData.confirmPassword) {
-      toast({
-        title: "Missing Information",
-        description: "Please fill in all required fields.",
-        variant: "destructive",
-      });
+    if (!formData.name.trim() || !formData.email.trim() || !formData.password || !formData.confirmPassword) {
+      toast({ title: 'Missing information', description: 'Please fill in all required fields.', variant: 'destructive' });
       return;
     }
-
     if (formData.password !== formData.confirmPassword) {
-      toast({
-        title: "Password Mismatch",
-        description: "Passwords do not match. Please try again.",
-        variant: "destructive",
-      });
+      toast({ title: 'Passwords do not match', variant: 'destructive' });
       return;
     }
-
-    if (formData.password.length < 6) {
-      toast({
-        title: "Weak Password",
-        description: "Password must be at least 6 characters long.",
-        variant: "destructive",
-      });
+    if (formData.password.length < 8) {
+      toast({ title: 'Password too short', description: 'Use at least 8 characters.', variant: 'destructive' });
       return;
     }
-
     if (!formData.acceptTerms) {
-      toast({
-        title: "Terms Required",
-        description: "Please accept the terms and conditions to continue.",
-        variant: "destructive",
-      });
+      toast({ title: 'Terms required', description: 'Please accept the demo terms to continue.', variant: 'destructive' });
       return;
     }
-
-    // If registering as a doctor, ensure a license file is provided
-    if (formData.role === 'doctor' && !licenseFile) {
-      toast({
-        title: "License Required",
-        description: "Please upload your medical license to register as a doctor.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    // NOTE: current register mock doesn't accept files. In a real app we would send
-    // the licenseFile in a multipart/form-data request to the backend here.
     try {
-      // Generate and wrap a master key for client-side encryption
-      const masterKey = await generateMasterKey();
-      const wrapped = await wrapMasterKey(masterKey, formData.password);
-
-      // Send raw password over TLS; let server hash it with bcrypt/argon2.
-      const payload: any = {
-        email: formData.email,
-        password: formData.password,
-        full_name: formData.name,
-        role: formData.role,
-        encrypted_master_key: wrapped.cipher_text,
-        key_encryption_iv: wrapped.iv,
-        key_derivation_salt: wrapped.salt,
-      };
-
-      // Create account on server
-      const regRes = await register(payload);
-      toast({
-        title: "Account Created!",
-        description: "Welcome to SmartCare. Logging you in now...",
-      });
-
-      // Auto-login: call the login endpoint so the server issues the HttpOnly cookie
-      try {
-        // apiFetch is available via import in this module — use a direct call to the auth login
-        const { apiFetch } = await import('@/lib/api');
-        const loginRes: any = await apiFetch({ url: '/auth/login', method: 'POST', data: { email: formData.email, password: formData.password } });
-        const user = loginRes?.user || loginRes?.data?.user || loginRes;
-        // Store in context + keep master key in memory
-        if (user) {
-          login(formData.email, formData.password, masterKey);
-        }
-      } catch (err) {
-        // If login after register fails, still redirect to login page with a message
-        console.warn('Auto-login failed after registration', err);
-        navigate('/login');
-        return;
-      }
-
-      // Redirect to role-specific dashboard
+      await register({ email: formData.email.trim(), password: formData.password, full_name: formData.name.trim(), role: formData.role });
+      await login(formData.email.trim(), formData.password, null);
+      toast({ title: 'Sample account created', description: 'This account is saved in this browser only. Do not use a real password.' });
       if (formData.role === 'patient') navigate('/patient/dashboard');
       else if (formData.role === 'doctor') navigate('/doctor/dashboard');
-      else if (formData.role === 'admin') navigate('/admin/dashboard');
-      else navigate('/dashboard');
+      else navigate('/admin/dashboard');
     } catch (error: any) {
-      console.error("Registration error", error);
-      if (error.response?.status === 409) {
-        toast({
-          title: "Account Already Exists",
-          description: "This email is already registered. Please sign in instead.",
-          variant: "destructive",
-        });
-        setTimeout(() => navigate('/login'), 2000);
-      } else {
-        toast({
-          title: "Registration Failed",
-          description: error.response?.data?.detail || "Something went wrong. Please check your connection and try again.",
-          variant: "destructive",
-        });
-      }
+      const status = error?.response?.status;
+      toast({
+        title: status === 409 ? 'Account already exists' : 'Registration failed',
+        description: error?.response?.data?.detail || 'Please try again.',
+        variant: 'destructive',
+      });
     }
   };
-
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted/30 p-4">
       <div className="w-full max-w-md space-y-6">
-        <div className="text-center">
-          <Link to="/" className="inline-flex items-center space-x-2 mb-6">
-            <span className="text-2xl font-bold text-primary">SmartCare</span>
-          </Link>
-        </div>
+        <div className="flex justify-center mb-4"><Logo /></div>
 
         <Card className="shadow-card">
           <CardHeader className="space-y-1">
-            <CardTitle className="text-2xl font-bold text-center">Create Account</CardTitle>
-            <CardDescription className="text-center">
-              Join SmartCare to access personalized healthcare services and manage your health journey
-            </CardDescription>
-          </CardHeader >
+            <CardTitle className="text-2xl font-bold text-center">Create a sample account</CardTitle>
+            <CardDescription className="text-center">For the local demo only. Prefer one-click demo entry on the sign-in page.</CardDescription>
+          </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="flex items-start gap-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/40 p-3 text-xs text-blue-900 dark:text-blue-200 mb-4">
+              <Info className="w-4 h-4 shrink-0 mt-0.5" />
+              <p>Not a real service. Do not enter real personal data or a password you use elsewhere. Data stays in this browser.</p>
+            </div>
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
               <div className="space-y-2">
-                <Label htmlFor="name">Full Name</Label>
-                <Input
-                  id="name"
-                  type="text"
-                  placeholder="Enter your full name"
-                  value={formData.name}
-                  onChange={(e) => handleInputChange('name', e.target.value)}
-                  required
-                />
+                <Label htmlFor="name">Display name (sample)</Label>
+                <Input id="name" value={formData.name} onChange={(e) => setField('name', e.target.value)} placeholder="Sample name" />
               </div>
-
               <div className="space-y-2">
-                <Label htmlFor="email">Email Address</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="Enter your email"
-                  value={formData.email}
-                  onChange={(e) => handleInputChange('email', e.target.value)}
-                  required
-                />
+                <Label htmlFor="email">Email (sample)</Label>
+                <Input id="email" type="email" value={formData.email} onChange={(e) => setField('email', e.target.value)} placeholder="sample@example.com" />
               </div>
-
               <div className="space-y-2">
-                <Label htmlFor="role">Account Type</Label>
-                <Select
-                  value={formData.role}
-                  onValueChange={(value: UserRole) => handleInputChange('role', value)}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select your role" />
-                  </SelectTrigger>
+                <Label htmlFor="role">Account type</Label>
+                <Select value={formData.role} onValueChange={(v: UserRole) => setField('role', v)}>
+                  <SelectTrigger id="role"><SelectValue placeholder="Select role" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="patient">Patient - Access healthcare services</SelectItem>
-                    <SelectItem value="doctor">Doctor - Provide medical care</SelectItem>
-                    <SelectItem value="admin">Administrator - Manage the system</SelectItem>
+                    <SelectItem value="patient">Patient</SelectItem>
+                    <SelectItem value="doctor">Doctor (marked pending review)</SelectItem>
+                    <SelectItem value="admin">Administrator</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-
-              {/* Doctor license upload: show only when role is doctor */}
-              {formData.role === 'doctor' && (
-                <div className="space-y-2">
-                  <Label>Medical License</Label>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      id="license"
-                      type="file"
-                      accept="application/pdf,image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files && e.target.files[0];
-                        setLicenseFile(file || null);
-                      }}
-                    />
-                    <label htmlFor="license">
-                      <Button type="button" onClick={() => {
-                        // trigger file input click by focusing label (native behavior)
-                        const input = document.getElementById('license') as HTMLInputElement | null;
-                        input?.click();
-                      }}>
-                        {licenseFile ? 'Change License' : 'Upload License'}
-                      </Button>
-                    </label>
-                    <span className="text-sm text-muted-foreground">{licenseFile ? licenseFile.name : 'No file selected'}</span>
-                  </div>
-                </div>
-              )}
-
               <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password">Password (8+ characters)</Label>
                 <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Create a strong password"
-                    value={formData.password}
-                    onChange={(e) => handleInputChange('password', e.target.value)}
-                    required
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <Eye className="h-4 w-4 text-muted-foreground" />
-                    )}
+                  <Input id="password" type={showPassword ? 'text' : 'password'} value={formData.password} onChange={(e) => setField('password', e.target.value)} autoComplete="new-password" />
+                  <Button type="button" variant="ghost" size="sm" aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent" onClick={() => setShowPassword(!showPassword)}>
+                    {showPassword ? <EyeOff className="h-4 w-4 text-muted-foreground" /> : <Eye className="h-4 w-4 text-muted-foreground" />}
                   </Button>
                 </div>
               </div>
-
               <div className="space-y-2">
-                <Label htmlFor="confirmPassword">Confirm Password</Label>
-                <div className="relative">
-                  <Input
-                    id="confirmPassword"
-                    type={showConfirmPassword ? "text" : "password"}
-                    placeholder="Confirm your password"
-                    value={formData.confirmPassword}
-                    onChange={(e) => handleInputChange('confirmPassword', e.target.value)}
-                    required
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  >
-                    {showConfirmPassword ? (
-                      <EyeOff className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <Eye className="h-4 w-4 text-muted-foreground" />
-                    )}
-                  </Button>
-                </div>
+                <Label htmlFor="confirmPassword">Confirm password</Label>
+                <Input id="confirmPassword" type={showPassword ? 'text' : 'password'} value={formData.confirmPassword} onChange={(e) => setField('confirmPassword', e.target.value)} autoComplete="new-password" />
               </div>
-
               <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="terms"
-                  checked={formData.acceptTerms}
-                  onCheckedChange={(checked) => handleInputChange('acceptTerms', checked as boolean)}
-                />
-                <label
-                  htmlFor="terms"
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                >
-                  I agree to the{' '}
-                  <Link to="/terms" className="text-primary hover:underline">
-                    Terms of Service
-                  </Link>{' '}
-                  and{' '}
-                  <Link to="/privacy" className="text-primary hover:underline">
-                    Privacy Policy
-                  </Link>
+                <Checkbox id="terms" checked={formData.acceptTerms} onCheckedChange={(c) => setField('acceptTerms', c as boolean)} />
+                <label htmlFor="terms" className="text-sm font-medium leading-none">
+                  I agree to the <Link to="/terms" className="text-primary hover:underline">demo terms</Link> and <Link to="/privacy" className="text-primary hover:underline">demo privacy statement</Link>
                 </label>
               </div>
-
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <LoadingSpinner size="sm" text="" />
-                ) : (
-                  'Create Account'
-                )}
+              <Button type="submit" className="w-full rounded-full" disabled={isLoading}>
+                {isLoading ? <LoadingSpinner size="sm" text="" /> : 'Create sample account'}
               </Button>
             </form>
-
             <div className="mt-6 text-center">
               <span className="text-sm text-muted-foreground">
-                Already have an account?{' '}
-                <Link to="/login" className="text-primary hover:underline font-medium">
-                  Sign in here
-                </Link>
+                Already have a sample account? <Link to="/login" className="text-primary hover:underline font-medium">Sign in here</Link>
               </span>
             </div>
           </CardContent>
-        </Card >
-
-        <div className="text-center">
-          <Link
-            to="/"
-            className="text-sm text-muted-foreground hover:text-primary transition-smooth"
-          >
-            ← Back to Homepage
-          </Link>
+        </Card>
+        <div className="text-center space-y-3">
+          <nav aria-label="Public pages" className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+            <Link to="/" className="hover:text-primary">Home</Link>
+            <Link to="/services" className="hover:text-primary">Services</Link>
+            <Link to="/doctors" className="hover:text-primary">Doctors</Link>
+            <Link to="/about" className="hover:text-primary">About</Link>
+            <Link to="/contact" className="hover:text-primary">Contact</Link>
+            <Link to="/sitemap" className="hover:text-primary">Sitemap</Link>
+          </nav>
+          <Link to="/" className="inline-block text-sm text-muted-foreground hover:text-primary transition-smooth">← Back to Homepage</Link>
         </div>
-      </div >
-    </div >
+      </div>
+    </div>
   );
 };
 

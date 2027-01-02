@@ -1,132 +1,127 @@
-import React, { useEffect, useState } from 'react';
-import Header from '@/components/layout/Header';
-import Footer from '@/components/layout/Footer';
-import Sidebar from '@/components/layout/Sidebar';
+import React, { useEffect, useMemo, useState } from 'react';
+import PatientShell from '@/components/layout/PatientShell';
 import apiFetch from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
-import LoadingSpinner from '@/components/LoadingSpinner';
+import { Button } from '@/components/ui/button';
+import { RefreshCw } from 'lucide-react';
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
+type Appt = { id: string; status?: string; patient_name?: string; patient_id?: string; appointment_time?: string };
+type RecordRow = { id: string; status?: string };
+
+const statusLabels: Array<[string, string]> = [
+  ['pending', 'Requested'],
+  ['confirmed', 'Confirmed'],
+  ['in_progress', 'In consultation'],
+  ['completed', 'Completed'],
+  ['cancelled', 'Cancelled'],
+];
 
 const ReportsAnalyticsPage = () => {
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [appointments, setAppointments] = useState<Appt[]>([]);
+  const [records, setRecords] = useState<RecordRow[]>([]);
 
-  useEffect(() => {
-    apiFetch.get('/admin/stats')
-      .then((res: any) => {
-        setStats(res.data);
-        setLoading(false);
+  const load = () => {
+    setLoading(true);
+    setError(null);
+    Promise.all([
+      apiFetch.get('/appointments').then((r: any) => r.data).catch(() => []),
+      apiFetch.get('/medical-records').then((r: any) => r.data).catch(() => []),
+    ])
+      .then(([a, r]) => {
+        setAppointments(Array.isArray(a) ? a : []);
+        setRecords(Array.isArray(r) ? r : []);
       })
-      .catch((err) => {
-        console.error("Failed to load analytics", err);
-        setLoading(false);
-      });
-  }, []);
+      .catch(() => setError('Could not load your reports.'))
+      .finally(() => setLoading(false));
+  };
 
-  if (loading) return <LoadingSpinner />;
+  useEffect(() => { load(); }, []);
 
-  // Transform data for charts
-  const userRoleData = [
-    { name: 'Doctors', value: stats?.doctors || 0 },
-    { name: 'Patients', value: stats?.patients || 0 },
-  ];
+  const counts = useMemo(() => {
+    const byStatus = statusLabels.map(([key, label]) => ({
+      label,
+      count: appointments.filter((a) => (a.status || 'pending') === key).length,
+    }));
+    const patients = new Set(appointments.map((a) => String(a.patient_id || '')).filter(Boolean)).size;
+    return {
+      total: appointments.length,
+      patients,
+      signed: records.filter((r) => r.status === 'signed').length,
+      draft: records.filter((r) => r.status === 'draft').length,
+      byStatus,
+    };
+  }, [appointments, records]);
 
-  const overviewData = [
-    { name: 'Total Users', count: stats?.total_users || 0 },
-    { name: 'Appointments', count: stats?.appointments || 0 },
-  ];
+  const max = Math.max(1, ...counts.byStatus.map((s) => s.count));
 
   return (
-    <div className="min-h-screen bg-background">
-      <Header />
-      <div className="flex">
-        <Sidebar />
-        <main className="flex-1 p-8">
-          <h1 className="text-3xl font-bold mb-4 bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent">
-            Reports & Analytics
-          </h1>
-          <p className="text-lg text-muted-foreground mb-8">
-            Real-time insights into your practice performance.
-          </p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
-            <Card className="shadow-lg border-t-4 border-t-blue-500">
-              <CardHeader>
-                <CardTitle>User Distribution</CardTitle>
-              </CardHeader>
-              <CardContent className="h-[300px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={userRoleData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={100}
-                      fill="#8884d8"
-                      paddingAngle={5}
-                      dataKey="value"
-                      label
-                    >
-                      {userRoleData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-lg border-t-4 border-t-green-500">
-              <CardHeader>
-                <CardTitle>System Overview</CardTitle>
-              </CardHeader>
-              <CardContent className="h-[300px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={overviewData}>
-                    <XAxis dataKey="name" />
-                    <YAxis />
-                    <Tooltip />
-                    <Legend />
-                    <Bar dataKey="count" fill="#82ca9d" barSize={50} radius={[5, 5, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
+    <PatientShell
+      title="Reports"
+      subtitle="Summary of your own sample visits and notes."
+      backTo="/doctor/dashboard"
+      backLabel="Back to dashboard"
+      actions={
+        <Button variant="outline" className="rounded-full" onClick={load}>
+          <RefreshCw className="w-4 h-4 mr-2" /> Refresh
+        </Button>
+      }
+    >
+      {loading ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="h-24 rounded-2xl bg-slate-100 dark:bg-zinc-800/50 animate-pulse" />)}
+        </div>
+      ) : error ? (
+        <div className="p-6 rounded-3xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <Button variant="outline" size="sm" onClick={load}>Retry</Button>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { label: 'All visits', value: counts.total },
+              { label: 'Patients seen', value: counts.patients },
+              { label: 'Signed notes', value: counts.signed },
+              { label: 'Draft notes', value: counts.draft },
+            ].map((s) => (
+              <div key={s.label} className="p-4 rounded-2xl bg-white dark:bg-zinc-900/70 border border-slate-200/70 dark:border-white/10 shadow-sm">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{s.label}</div>
+                <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{s.value}</div>
+              </div>
+            ))}
           </div>
 
-          {/* Mock Trend Chart since historical API is missing */}
-          <Card className="shadow-lg">
+          <Card>
             <CardHeader>
-              <CardTitle>Monthly Appointment Trends (Projected)</CardTitle>
+              <CardTitle className="text-lg">Visits by status</CardTitle>
             </CardHeader>
-            <CardContent className="h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={[
-                  { name: 'Jan', appointments: 40 },
-                  { name: 'Feb', appointments: 30 },
-                  { name: 'Mar', appointments: 20 },
-                  { name: 'Apr', appointments: 27 },
-                  { name: 'May', appointments: 18 },
-                  { name: 'Jun', appointments: 23 },
-                  { name: 'Jul', appointments: 34 },
-                ]}>
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip />
-                  <Bar dataKey="appointments" fill="#8884d8" />
-                </BarChart>
-              </ResponsiveContainer>
+            <CardContent className="space-y-4">
+              {counts.byStatus.map((s) => (
+                <div key={s.label}>
+                  <div className="flex items-center justify-between text-sm mb-1">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">{s.label}</span>
+                    <span className="text-slate-500 dark:text-slate-400">{s.count}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-indigo-500"
+                      style={{ width: `${Math.round((s.count / max) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </CardContent>
           </Card>
 
-        </main>
-      </div>
-      <Footer />
-    </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
+            Sample data from your own demo visits only. No real analytics service is used.
+          </p>
+        </>
+      )}
+    </PatientShell>
   );
 };
+
+export default ReportsAnalyticsPage;
