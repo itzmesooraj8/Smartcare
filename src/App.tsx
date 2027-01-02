@@ -51,23 +51,23 @@ const SitemapPage = lazy(() => import('./pages/InfoPages').then((m) => ({ defaul
 const ForgotPasswordPage = lazy(() => import('./pages/InfoPages').then((m) => ({ default: m.ForgotPasswordPage })));
 
 const TITLES: Array<[RegExp, string]> = [
-  [/^\/$/, 'SmartCare — Telehealth workflow demo'],
-  [/^\/about/, 'About — SmartCare demo'],
-  [/^\/services/, 'Services — SmartCare demo'],
-  [/^\/doctors\/[^/]+/, 'Doctor profile — SmartCare demo'],
-  [/^\/doctors/, 'Doctors — SmartCare demo'],
-  [/^\/contact/, 'Contact — SmartCare demo'],
-  [/^\/(login|register|forgot-password)/, 'Sign in — SmartCare demo'],
-  [/^\/privacy/, 'Demo privacy statement — SmartCare'],
-  [/^\/terms/, 'Demo terms of use — SmartCare'],
-  [/^\/sitemap/, 'Sitemap — SmartCare demo'],
+  [/^\/$/, 'SmartCare'],
+  [/^\/about/, 'SmartCare'],
+  [/^\/services/, 'SmartCare'],
+  [/^\/doctors\/[^/]+/, 'SmartCare'],
+  [/^\/doctors/, 'SmartCare'],
+  [/^\/contact/, 'SmartCare'],
+  [/^\/(login|register|forgot-password)/, 'SmartCare'],
+  [/^\/privacy/, 'SmartCare'],
+  [/^\/terms/, 'SmartCare'],
+  [/^\/sitemap/, 'SmartCare'],
 ];
 
 function RouteEffects() {
   const location = useLocation();
   useEffect(() => {
     const match = TITLES.find(([re]) => re.test(location.pathname));
-    document.title = match ? match[1] : 'SmartCare — Demo portal';
+    document.title = match ? match[1] : 'SmartCare';
   }, [location.pathname]);
   return null;
 }
